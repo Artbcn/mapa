@@ -74,6 +74,8 @@
   .room .llaveBtns button.on-ok{ background:#3B8F3B; border-color:#3B8F3B; color:#fff; }
   .room .llaveBtns button.on-no_probada{ background:#8a8778; border-color:#8a8778; color:#fff; }
   .room .llaveBtns button.on-falla{ background:#c0392b; border-color:#c0392b; color:#fff; }
+  .room .bdBtn{ width:100%; margin-top:7px; border:1.5px solid rgba(0,0,0,.15); background:rgba(255,255,255,.55); border-radius:6px; padding:6px 4px; font-size:11.5px; font-weight:700; cursor:pointer; font-family:inherit; }
+  .room .bdBtn.on{ background:#3B8F3B; border-color:#3B8F3B; color:#fff; }
   .connErr{ display:none; background:#fbe6e6; color:#7a1f16; border-radius:8px; padding:10px 14px; font-size:13px; margin-bottom:14px; }
 
   /* Colores por tipo */
@@ -196,6 +198,7 @@ function roomHtml(hab, cls){
   const d = datos[hab] || {};
   const llave = d.llave_maestra || "";
   const dotCls = llave === "ok" ? "ok" : llave === "falla" ? "falla" : "";
+  const bd = !!d.barrera_ducha;
   return `<div class="room ${cls}" data-hab="${hab}">
     <div class="roomTop"><span class="llaveDot ${dotCls}"></span><span class="num">${hab}</span></div>
     <label>Color suelo baño</label>
@@ -206,6 +209,7 @@ function roomHtml(hab, cls){
     <div class="llaveBtns">
       ${LLAVE_OPTS.map(([val,label]) => `<button class="${llave===val ? 'on-'+val : ''}" data-hab="${hab}" data-val="${val}">${label}</button>`).join("")}
     </div>
+    <button class="bdBtn${bd?' on':''}" data-hab="${hab}">${bd?'✓ Barrera ducha':'Barrera ducha'}</button>
   </div>`;
 }
 
@@ -226,6 +230,9 @@ function wireGrid(){
   document.querySelectorAll(".llaveBtns button").forEach(btn => {
     btn.addEventListener("click", () => guardar(btn.dataset.hab, { llave_maestra: btn.dataset.val }));
   });
+  document.querySelectorAll(".bdBtn").forEach(btn => {
+    btn.addEventListener("click", () => guardar(btn.dataset.hab, { barrera_ducha: !(datos[btn.dataset.hab] && datos[btn.dataset.hab].barrera_ducha) }));
+  });
 }
 
 async function guardar(hab, cambios){
@@ -237,6 +244,12 @@ async function guardar(hab, cambios){
     });
     const dot = room.querySelector(".llaveDot");
     if (dot) dot.className = "llaveDot " + (datos[hab].llave_maestra === "ok" ? "ok" : datos[hab].llave_maestra === "falla" ? "falla" : "");
+    const bdBtn = room.querySelector(".bdBtn");
+    if (bdBtn){
+      const on = !!datos[hab].barrera_ducha;
+      bdBtn.classList.toggle("on", on);
+      bdBtn.textContent = on ? "✓ Barrera ducha" : "Barrera ducha";
+    }
   }
   if (!sb){ document.getElementById("connErr").style.display = "block"; return; }
   try{
