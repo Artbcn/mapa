@@ -83,7 +83,7 @@ h3{font-size:16px;margin:0 0 10px}
 <div id="gate" style="display:none"><div class="box">
   <h3>ART · Revisión de pisos</h3>
   <input id="pin" type="text" autocomplete="off" placeholder="PIN" style="width:100%;text-align:center;font-size:18px">
-  <select id="who" style="width:100%;margin-top:8px"><option>Andrés</option><option>Sheila</option></select>
+  <select id="who" style="width:100%;margin-top:8px"><option>Sheila</option><option>Ayelen</option></select>
   <button class="btn pri" style="width:100%;margin-top:10px" onclick="enter()">Entrar</button>
   <div id="pinerr" class="muted" style="color:#c33;margin-top:6px"></div>
 </div></div>
@@ -110,7 +110,8 @@ const ACC=['reparar','cambiar','reponer'];
 const SEG=[['detectado','Detectado'],['presupuesto','Presupuesto pedido'],['aprobado','Aprobado']];
 const RANK={none:0,bien:1,regular:2,reparar:3,reponer:4,cambiar:4};
 let S={items:[],regs:[],inc:[],mapa:{},tab:'edificio',open:null,filt:'todos'};
-let who=localStorage.getItem('rev_who')||'Andrés';
+const USERS=['Sheila','Ayelen'];
+let who=localStorage.getItem('rev_who');if(!USERS.includes(who))who='Sheila';
 
 const h=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fd=iso=>{if(!iso)return'';const d=new Date(iso);return d.toLocaleDateString('es-ES',{day:'2-digit',month:'2-digit',year:'2-digit'})};
@@ -276,16 +277,30 @@ function vPend(){
 }
 
 function vHist(){
-  const ev=[...S.regs.map(r=>({d:r.created_at,hab:r.hab,t:r.tipo==='resuelto'?`✅ ${h(nom(r.item))} resuelto`:`${h(nom(r.item))}: <span class="badge b-${r.estado}">${lab(r.estado)}</span>${r.nota?' — '+h(r.nota):''}`,w:r.autor})),
-    ...S.inc.map(x=>({d:x.fecha,hab:String(x.hab).trim(),t:'🔧 Incidencia: '+h(x.desc)}))]
-    .filter(e=>!e.t.includes('b-bien')||e.t.startsWith('✅')).sort((a,b)=>String(b.d).localeCompare(String(a.d))).slice(0,300);
-  return`<div class="card"><h3>Últimos movimientos</h3><p class="muted">Revisiones con algo para hacer, resueltos e incidencias de mantenimiento. El detalle completo está en la ficha de cada piso.</p>
-  <div class="tl">${ev.map(e=>`<div class="ev"><div class="d">${fd(e.d)} · <span class="chip" onclick="openApt('${e.hab}')">${e.hab}</span>${e.w?' · '+h(e.w):''}</div>${e.t}</div>`).join('')||'<div class="muted">Sin movimientos.</div>'}</div></div>`;
+  const ev=[...S.regs.filter(r=>r.tipo==='resuelto'||r.estado!=='bien').map(r=>({d:r.created_at,hab:r.hab,inc:false,t:r.tipo==='resuelto'?`✅ ${h(nom(r.item))} resuelto${r.nota?' — '+h(r.nota):''}`:`${h(nom(r.item))}: <span class="badge b-${r.estado}">${lab(r.estado)}</span>${r.nota?' — '+h(r.nota):''}`,w:r.autor})),
+    ...S.inc.map(x=>({d:x.fecha,hab:String(x.hab).trim(),inc:true,t:'🔧 '+h(x.desc)}))];
+  const q=(S.hq||'').toLowerCase();
+  const by={};for(const e of ev){if(q&&!e.t.toLowerCase().includes(q))continue;(by[e.hab]??=[]).push(e)}
+  const pisos=APTS.slice().reverse().map(f=>f.filter(a=>by[a]));
+  const total=Object.values(by).reduce((s,a)=>s+a.length,0);
+  let out=`<div class="card"><div class="flex"><h3 style="margin:0">Historial por piso</h3><span class="sp"></span>
+    <input type="text" id="hq" placeholder="Buscar (ej. maneta, silicona…)" value="${h(S.hq||'')}" oninput="S.hq=this.value;clearTimeout(window._hq);window._hq=setTimeout(()=>{render();const i=document.getElementById('hq');i.focus();i.setSelectionRange(i.value.length,i.value.length)},300)">
+    <button class="btn sm" onclick="document.querySelectorAll('details.hp').forEach(d=>d.open=true)">Abrir todos</button>
+    <button class="btn sm" onclick="document.querySelectorAll('details.hp').forEach(d=>d.open=false)">Cerrar todos</button></div>
+    <p class="muted">Incidencias de mantenimiento, cosas detectadas en las revisiones y lo que se resolvió. ${total} registros.</p></div>`;
+  pisos.forEach((f,i)=>{if(!f.length)return;out+=`<div class="card"><h3>Planta ${i+1}</h3>`+f.map(a=>{
+    const L=by[a].sort((x,y)=>String(y.d).localeCompare(String(x.d)));const ni=L.filter(e=>e.inc).length,nr=L.length-ni;
+    return`<details class="hp" style="border-top:1px solid var(--line);padding:8px 0" ${q?'open':''}><summary style="cursor:pointer;display:flex;gap:10px;align-items:center">
+      <span class="mono" style="font-weight:600;font-size:16px;min-width:40px">${a}</span>
+      ${ni?`<span class="badge b-reparar">${ni} incidencia${ni>1?'s':''}</span>`:''}${nr?`<span class="badge b-none">${nr} de revisión</span>`:''}
+      <span class="muted">última ${fd(L[0].d)}</span><span class="sp"></span><span class="chip" onclick="event.preventDefault();openApt('${a}')">ficha</span></summary>
+      <div class="tl" style="margin-top:8px">${L.map(e=>`<div class="ev"><div class="d">${fd(e.d)}${e.w?' · '+h(e.w):''}</div>${e.t}</div>`).join('')}</div></details>`}).join('')+'</div>'});
+  return total?out:out+'<div class="card muted">Sin movimientos.</div>';
 }
 
 function vAjustes(){
   const link=location.origin+location.pathname+'?jefes';
-  return`<div class="card"><h3>Quién revisa</h3><div class="flex"><select onchange="who=this.value;localStorage.setItem('rev_who',who);tabs()">${['Andrés','Sheila'].map(n=>`<option ${who===n?'selected':''}>${n}</option>`).join('')}</select></div></div>
+  return`<div class="card"><h3>Quién revisa</h3><div class="flex"><select onchange="who=this.value;localStorage.setItem('rev_who',who);tabs()">${USERS.map(n=>`<option ${who===n?'selected':''}>${n}</option>`).join('')}</select></div></div>
   <div class="card"><h3>Elementos que se revisan</h3>
    ${S.items.map(i=>`<div class="flex" style="margin-bottom:6px"><input type="text" value="${h(i.nombre)}" onchange="updItem('${i.id}',{nombre:this.value})" style="flex:1"><label class="muted"><input type="checkbox" ${i.activo?'checked':''} onchange="updItem('${i.id}',{activo:this.checked})"> activo</label></div>`).join('')}
    <div class="flex" style="margin-top:10px"><input type="text" id="newit" placeholder="Nuevo elemento (ej. Sillas, Cortinas)" style="flex:1"><button class="btn pri" onclick="addItem()">Agregar</button></div>
