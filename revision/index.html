@@ -314,24 +314,44 @@ function tocaEnMes(t,y,m){
   return false;
 }
 const ALL_APTS=APTS.slice().reverse().flat();
-function hechoEnMes(d,y,m){return isISO(d)&&+d.slice(0,4)===y&&+d.slice(5,7)===m}
+const prevYM=(y,m)=>m===1?[y-1,12]:[y,m-1];
+const ymNum=(y,m)=>y*12+m;
+function aplicaA(t){const est=S.pest[t.id]||{};return ALL_APTS.filter(a=>!(est[a]&&!isISO(est[a])))}
+function hechoDesde(d,st,y,m){if(!isISO(d))return false;const n=ymNum(+d.slice(0,4),+d.slice(5,7));return n>=ymNum(st[0],st[1])&&n<=ymNum(y,m)}
+/* período de la tarea que abarca el mes y/m: los meses programados seguidos (ej. nov+dic) cuentan como uno solo,
+   y si el período anterior quedó sin terminar, sigue abierto en este mes hasta completarse */
+function periodo(t,y,m,depth=0){
+  if(depth>3)return null;
+  if(tocaEnMes(t,y,m)){
+    let st=[y,m],k=0;while(k<11){const pv=prevYM(st[0],st[1]);if(!tocaEnMes(t,pv[0],pv[1]))break;st=pv;k++}
+    return{st,carried:false};
+  }
+  const [py,pm]=prevYM(y,m);const prev=periodo(t,py,pm,depth+1);if(!prev)return null;
+  if(t.scope==='comun'){const d=(S.pest[t.id]||{})._comun;if(hechoDesde(d,prev.st,py,pm))return null}
+  else{const est=S.pest[t.id]||{};const ap=aplicaA(t);if(ap.every(a=>hechoDesde(est[a],prev.st,py,pm)))return null}
+  return{st:prev.st,carried:true};
+}
 function vCal(){
   const now=new Date();const y=now.getFullYear();const m=S.calM||now.getMonth()+1;
-  const tareas=S.pdefs.filter(t=>!t.inactiva&&tocaEnMes(t,y,m));
+  const tareas=S.pdefs.filter(t=>!t.inactiva).map(t=>({t,per:periodo(t,y,m)})).filter(x=>x.per);
   let html=`<div class="card"><div class="flex"><h3 style="margin:0">Tareas programadas</h3><span class="sp"></span>
     <button class="btn sm" onclick="S.calM=${m===1?12:m-1};render()">◀</button><b style="min-width:110px;text-align:center">${MESES[m-1]} ${y}</b><button class="btn sm" onclick="S.calM=${m===12?1:m+1};render()">▶</button></div>
-    <p class="muted">Lo que está programado en el calendario de Recepción para este mes y cuántos apartamentos ya están hechos. Tocá una tarea para ver qué pisos faltan.</p></div>`;
+    <p class="muted">Lo programado en el calendario de Recepción. Si una tarea ocupa varios meses seguidos, o quedó sin terminar el mes anterior, se cuenta como un solo período desde que empezó. Tocá una tarea para ver qué pisos faltan.</p></div>`;
   if(!S.pdefs.length)return html+'<div class="card muted">No se pudo leer el calendario.</div>';
   for(const [cat,titulo,col] of CATS){
-    const ts=tareas.filter(t=>(t.cat||'mantenimiento')===cat);if(!ts.length)continue;
-    html+=`<div class="card"><h3 style="color:${col}">${titulo}</h3>`+ts.map(t=>{
-      const est=S.pest[t.id]||{};
-      if(t.scope==='comun'){const d=est._comun;const ok=hechoEnMes(d,y,m);return`<div class="item"><div class="top"><span class="nm">${h(t.label)}</span><span class="badge ${ok?'b-bien':'b-none'}">${ok?'Hecho '+showD(d):'Pendiente'}</span></div>${!ok&&d?`<div class="meta">Última vez: ${h(showD(d))}</div>`:''}</div>`}
-      const aplica=ALL_APTS.filter(a=>!(est[a]&&!isISO(est[a])));
-      const hechos=aplica.filter(a=>hechoEnMes(est[a],y,m)),falta=aplica.filter(a=>!hechoEnMes(est[a],y,m));
+    const ts=tareas.filter(x=>(x.t.cat||'mantenimiento')===cat);if(!ts.length)continue;
+    html+=`<div class="card"><h3 style="color:${col}">${titulo}</h3>`+ts.map(({t,per})=>{
+      const est=S.pest[t.id]||{};const st=per.st;const multi=ymNum(st[0],st[1])<ymNum(y,m);
+      const rango=multi?`<div class="meta">${per.carried?'Continúa sin terminar · ':''}período desde ${MESES[st[1]-1].toLowerCase()}${st[0]!==y?' '+st[0]:''} hasta ${MESES[m-1].toLowerCase()}</div>`:'';
+      if(t.scope==='comun'){const d=est._comun;const ok=hechoDesde(d,st,y,m);return`<div class="item"><div class="top"><span class="nm">${h(t.label)}</span><span class="badge ${ok?'b-bien':'b-none'}">${ok?'Hecho '+showD(d):'Pendiente'}</span></div>${rango}${!ok&&d?`<div class="meta">Última vez: ${h(showD(d))}</div>`:''}</div>`}
+      const aplica=aplicaA(t);
+      const hechos=aplica.filter(a=>hechoDesde(est[a],st,y,m)),falta=aplica.filter(a=>!hechoDesde(est[a],st,y,m));
       const pct=aplica.length?Math.round(hechos.length*100/aplica.length):0;
-      return`<details class="item"><summary style="cursor:pointer;list-style:none"><div class="top"><span class="nm">${h(t.label)}</span><span class="mono" style="font-weight:600">${hechos.length}/${aplica.length}</span></div>
-        <div style="height:8px;background:#eee;border-radius:5px;margin-top:8px;overflow:hidden"><div style="height:100%;width:${pct}%;background:${pct===100?'var(--bien)':col}"></div></div></summary>
+      let desglose='';
+      if(multi){const porMes={};hechos.forEach(a=>{const k=est[a].slice(0,7);porMes[k]=(porMes[k]||0)+1});
+        desglose=`<div class="meta">${Object.keys(porMes).sort().map(k=>`${MESES[+k.slice(5,7)-1]}: <b style="color:var(--ink)">${porMes[k]}</b>`).join(' · ')}</div>`}
+      return`<details class="item"><summary style="cursor:pointer;list-style:none"><div class="top"><span class="nm">${h(t.label)}</span><span class="mono" style="font-weight:600">${hechos.length}/${aplica.length}</span></div>${rango}
+        <div style="height:8px;background:#eee;border-radius:5px;margin-top:8px;overflow:hidden"><div style="height:100%;width:${pct}%;background:${pct===100?'var(--bien)':col}"></div></div>${desglose}</summary>
         <div class="meta" style="margin-top:8px">${falta.length?`<b style="color:var(--ink)">Faltan:</b><div class="chips" style="margin:4px 0 8px">${falta.map(a=>`<span class="chip" title="${est[a]?'Última vez '+showD(est[a]):'Nunca registrado'}">${a}</span>`).join('')}</div>`:'<b style="color:var(--bien)">Todos hechos ✓</b>'}
         ${hechos.length?`<b style="color:var(--ink)">Hechos:</b><div class="chips" style="margin-top:4px">${hechos.map(a=>`<span class="chip" style="background:var(--bienb)" title="${showD(est[a])}">${a}</span>`).join('')}</div>`:''}
         ${ALL_APTS.length-aplica.length?`<div style="margin-top:6px">No aplica: ${ALL_APTS.filter(a=>!aplica.includes(a)).map(a=>`${a} (${h(est[a])})`).join(', ')}</div>`:''}</div></details>`}).join('')+'</div>';
