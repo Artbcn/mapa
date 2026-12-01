@@ -74,6 +74,8 @@ h3{font-size:16px;margin:0 0 10px}
 .sp{flex:1}
 @media(min-width:900px){.cal .card{padding:10px 12px;margin-bottom:0}.cal .item{padding:7px 10px;margin-bottom:6px}.cal .item .nm{font-size:14px}.cal h3{font-size:15px;margin-bottom:6px}}
 .calgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:12px;align-items:start;margin-bottom:12px}
+.catitems{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:6px;align-items:start}.catitems .item{margin-bottom:0}
+.ctl td,.ctl th{padding:5px 4px;font-size:12px}.ctl th.ap{text-align:center;font-family:'IBM Plex Mono',monospace;color:var(--ink)}
 .calhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
 #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 16px;border-radius:10px;font-size:14px;opacity:0;transition:.25s;z-index:50;pointer-events:none}
 #toast.show{opacity:1}
@@ -355,7 +357,7 @@ function vCal(){
   if(!S.pdefs.length)return html+'<div class="card muted">No se pudo leer el calendario.</div></div></div>';
   for(const [cat,titulo,col] of CATS){
     const ts=tareas.filter(x=>(x.t.cat||'mantenimiento')===cat);if(!ts.length)continue;
-    html+=`<div class="card"><h3 style="color:${col}">${titulo}</h3>`+ts.map(({t,per})=>{
+    html+=`<div class="card" style="${ts.length>2?'grid-column:span 2':''}"><h3 style="color:${col}">${titulo}</h3><div class="catitems">`+ts.map(({t,per})=>{
       const est=S.pest[t.id]||{};const st=per.st;const multi=st<iso(y,m,1)||!!per.fin;
       const rango=multi?`<div class="meta">${per.carried?'Continúa sin terminar · ':''}período del ${showD(st)}${per.fin?' al '+showD(per.fin):' hasta '+MESES[m-1].toLowerCase()}</div>`:'';
       if(t.scope==='comun'){const d=est._comun;const ok=hechoDesde(d,st,y,m);return`<div class="item"><div class="top"><span class="nm">${h(t.label)}</span><span class="badge ${ok?'b-bien':'b-none'}">${ok?'Hecho '+showD(d):'Pendiente'}</span></div>${rango}${!ok&&d?`<div class="meta">Última vez: ${h(showD(d))}</div>`:''}</div>`}
@@ -369,7 +371,7 @@ function vCal(){
         <div style="height:8px;background:#eee;border-radius:5px;margin-top:8px;overflow:hidden"><div style="height:100%;width:${pct}%;background:${pct===100?'var(--bien)':col}"></div></div>${desglose}</summary>
         <div class="meta" style="margin-top:8px">${falta.length?`<b style="color:var(--ink)">Faltan:</b><div class="chips" style="margin:4px 0 8px">${falta.map(a=>`<span class="chip" title="${est[a]?'Última vez '+showD(est[a]):'Nunca registrado'}">${a}</span>`).join('')}</div>`:'<b style="color:var(--bien)">Todos hechos ✓</b>'}
         ${hechos.length?`<b style="color:var(--ink)">Hechos:</b><div class="chips" style="margin-top:4px">${hechos.map(a=>`<span class="chip" style="background:var(--bienb)" title="${showD(est[a])}">${a}</span>`).join('')}</div>`:''}
-        ${ALL_APTS.length-aplica.length?`<div style="margin-top:6px">No aplica: ${ALL_APTS.filter(a=>!aplica.includes(a)).map(a=>`${a} (${h(est[a])})`).join(', ')}</div>`:''}</div></details>`}).join('')+'</div>';
+        ${ALL_APTS.length-aplica.length?`<div style="margin-top:6px">No aplica: ${ALL_APTS.filter(a=>!aplica.includes(a)).map(a=>`${a} (${h(est[a])})`).join(', ')}</div>`:''}</div></details>`}).join('')+'</div></div>';
   }
   if(!tareas.length)html+='<div class="card muted">No hay tareas programadas este mes.</div>';
   html+='</div>'+vControl()+'</div>';
@@ -379,11 +381,10 @@ function vControl(){
   const ts=S.pdefs.filter(t=>t.scope==='apto');
   if(!ts.length)return'';
   const anio=new Date().getFullYear();
-  const cell=d=>!d?'<span style="color:#c9c1af">—</span>':isISO(d)?`<span style="color:${+d.slice(0,4)===anio?'#128a4a':'#9a8f78'};font-weight:600">${showD(d)}</span>`:`<span style="color:#2c5db0;font-weight:600">${h(d)}</span>`;
-  return`<div class="card"><div class="flex"><h3 style="margin:0">Control por apartamento — última vez que se hizo</h3><span class="sp"></span><button class="btn sm" onclick="xlsControl()">⬇ Descargar Excel</button></div>
-  <p class="muted">Verde = hecho este año · gris = de años anteriores · azul = anotación (ej. "NO" si no aplica).</p>
-  <div style="overflow-x:auto"><table style="font-size:12px"><tr><th style="position:sticky;left:0;background:#fff">Apto</th>${ts.map(t=>`<th style="white-space:nowrap">${h(t.label)}<div style="font-weight:400;font-size:10px">${t.cat==='limpieza'?'fondo':'mantenim.'}</div></th>`).join('')}</tr>
-  ${ALL_APTS.map(a=>`<tr><td class="mono" style="font-weight:600;position:sticky;left:0;background:#fff">${a}</td>${ts.map(t=>`<td style="text-align:center;white-space:nowrap">${cell((S.pest[t.id]||{})[a])}</td>`).join('')}</tr>`).join('')}</table></div></div>`;
+  const cell=d=>!d?'<span style="color:#d0cabd">·</span>':isISO(d)?`<span title="${showD(d)}" style="color:${+d.slice(0,4)===anio?'#128a4a':'#9a8f78'};font-weight:600">${d.slice(8,10)}/${d.slice(5,7)}</span>`:`<span style="color:#2c5db0;font-weight:600">${h(d)}</span>`;
+  return`<div class="card" style="margin-top:12px"><div class="flex"><h3 style="margin:0">Control por apartamento — última vez que se hizo</h3><span class="muted">Verde = este año · gris = años anteriores · azul = anotación ("NO" = no aplica). Pasá el mouse para ver el año.</span><span class="sp"></span><button class="btn sm" onclick="xlsControl()">⬇ Descargar Excel</button></div>
+  <div style="overflow-x:auto;margin-top:8px"><table class="ctl"><tr><th style="position:sticky;left:0;background:#fff;min-width:170px">Tarea</th>${ALL_APTS.map(a=>`<th class="ap">${a}</th>`).join('')}</tr>
+  ${ts.map(t=>`<tr><td style="position:sticky;left:0;background:#fff;white-space:nowrap"><b style="font-weight:500">${h(t.label)}</b> <span class="muted" style="font-size:11px">${t.cat==='limpieza'?'fondo':'mant.'}${t.inactiva?' · inactiva':''}</span></td>${ALL_APTS.map(a=>`<td style="text-align:center;white-space:nowrap">${cell((S.pest[t.id]||{})[a])}</td>`).join('')}</tr>`).join('')}</table></div></div>`;
 }
 function xlsControl(){
   const ts=S.pdefs.filter(t=>t.scope==='apto');
