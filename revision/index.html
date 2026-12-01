@@ -317,19 +317,31 @@ const ALL_APTS=APTS.slice().reverse().flat();
 const prevYM=(y,m)=>m===1?[y-1,12]:[y,m-1];
 const ymNum=(y,m)=>y*12+m;
 function aplicaA(t){const est=S.pest[t.id]||{};return ALL_APTS.filter(a=>!(est[a]&&!isISO(est[a])))}
-function hechoDesde(d,st,y,m){if(!isISO(d))return false;const n=ymNum(+d.slice(0,4),+d.slice(5,7));return n>=ymNum(st[0],st[1])&&n<=ymNum(y,m)}
-/* período de la tarea que abarca el mes y/m: los meses programados seguidos (ej. nov+dic) cuentan como uno solo,
-   y si el período anterior quedó sin terminar, sigue abierto en este mes hasta completarse */
+const iso=(y,m,d)=>`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+const finMes=(y,m)=>iso(y,m,new Date(y,m,0).getDate());
+function hechoDesde(d,st,y,m){return isISO(d)&&d>=st&&d<=finMes(y,m)}
+/* período de la tarea que abarca el mes y/m. st = fecha ISO de inicio.
+   - rango de fechas: del día de inicio al de fin, aunque cruce meses
+   - meses programados seguidos (ej. nov+dic) cuentan como uno solo
+   - si el período anterior quedó sin terminar, sigue abierto hasta completarse */
 function periodo(t,y,m,depth=0){
   if(depth>3)return null;
-  if(tocaEnMes(t,y,m)){
+  const p=t.period||{};
+  if(p.type==='daterange'&&p.m1&&p.m2){
+    const ini=iso(y,m,1),fin=finMes(y,m);
+    for(const yy of (p.anio?[p.anio]:[y-1,y])){
+      const wraps=p.m2<p.m1||(p.m2===p.m1&&p.d2<p.d1);
+      const a=iso(yy,p.m1,p.d1||1),b=iso(yy+(wraps?1:0),p.m2,p.d2||28);
+      if(a<=fin&&b>=ini)return{st:a,fin:b,carried:false};
+    }
+  }else if(tocaEnMes(t,y,m)){
     let st=[y,m],k=0;while(k<11){const pv=prevYM(st[0],st[1]);if(!tocaEnMes(t,pv[0],pv[1]))break;st=pv;k++}
-    return{st,carried:false};
+    return{st:iso(st[0],st[1],1),carried:false};
   }
   const [py,pm]=prevYM(y,m);const prev=periodo(t,py,pm,depth+1);if(!prev)return null;
-  if(t.scope==='comun'){const d=(S.pest[t.id]||{})._comun;if(hechoDesde(d,prev.st,py,pm))return null}
-  else{const est=S.pest[t.id]||{};const ap=aplicaA(t);if(ap.every(a=>hechoDesde(est[a],prev.st,py,pm)))return null}
-  return{st:prev.st,carried:true};
+  if(t.scope==='comun'){if(hechoDesde((S.pest[t.id]||{})._comun,prev.st,py,pm))return null}
+  else{const est=S.pest[t.id]||{};if(aplicaA(t).every(a=>hechoDesde(est[a],prev.st,py,pm)))return null}
+  return{st:prev.st,fin:prev.fin,carried:true};
 }
 function vCal(){
   const now=new Date();const y=now.getFullYear();const m=S.calM||now.getMonth()+1;
@@ -341,8 +353,8 @@ function vCal(){
   for(const [cat,titulo,col] of CATS){
     const ts=tareas.filter(x=>(x.t.cat||'mantenimiento')===cat);if(!ts.length)continue;
     html+=`<div class="card"><h3 style="color:${col}">${titulo}</h3>`+ts.map(({t,per})=>{
-      const est=S.pest[t.id]||{};const st=per.st;const multi=ymNum(st[0],st[1])<ymNum(y,m);
-      const rango=multi?`<div class="meta">${per.carried?'Continúa sin terminar · ':''}período desde ${MESES[st[1]-1].toLowerCase()}${st[0]!==y?' '+st[0]:''} hasta ${MESES[m-1].toLowerCase()}</div>`:'';
+      const est=S.pest[t.id]||{};const st=per.st;const multi=st<iso(y,m,1)||!!per.fin;
+      const rango=multi?`<div class="meta">${per.carried?'Continúa sin terminar · ':''}período del ${showD(st)}${per.fin?' al '+showD(per.fin):' hasta '+MESES[m-1].toLowerCase()}</div>`:'';
       if(t.scope==='comun'){const d=est._comun;const ok=hechoDesde(d,st,y,m);return`<div class="item"><div class="top"><span class="nm">${h(t.label)}</span><span class="badge ${ok?'b-bien':'b-none'}">${ok?'Hecho '+showD(d):'Pendiente'}</span></div>${rango}${!ok&&d?`<div class="meta">Última vez: ${h(showD(d))}</div>`:''}</div>`}
       const aplica=aplicaA(t);
       const hechos=aplica.filter(a=>hechoDesde(est[a],st,y,m)),falta=aplica.filter(a=>!hechoDesde(est[a],st,y,m));
