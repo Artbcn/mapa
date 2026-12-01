@@ -45,7 +45,7 @@ main{max-width:1800px;margin:0 auto;padding:14px 18px}
 .btn.sm{padding:4px 9px;font-size:13px}
 .btn:disabled{opacity:.4}
 .overlay{position:fixed;inset:0;background:rgba(20,25,35,.5);z-index:20;display:flex;justify-content:center;align-items:flex-start;overflow:auto;padding:20px 10px}
-.panel{background:var(--bg);border-radius:16px;width:100%;max-width:720px;padding:16px}
+.panel{background:var(--bg);border-radius:16px;width:100%;max-width:1200px;padding:14px 16px}
 .panel h2{margin:0;font:600 26px 'IBM Plex Mono'}
 .item{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px}
 .item .top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
@@ -94,6 +94,14 @@ h3{font-size:16px;margin:0 0 10px}
 .ft button{position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;border:0;background:#c33;color:#fff;font-size:13px;line-height:20px;cursor:pointer;padding:0}
 .addft{width:72px;height:72px;border:1.5px dashed var(--line);border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;font-size:20px;color:var(--mut);background:#fff}.addft span{font-size:11px}
 #lb{position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:60;display:none;flex-direction:column;align-items:center;justify-content:center;padding:16px;cursor:zoom-out}#lb img{max-width:100%;max-height:85vh;border-radius:8px}#lb div{color:#fff;margin-top:8px;font-size:14px}
+
+.itgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(520px,1fr));gap:8px}
+@media(max-width:600px){.itgrid{grid-template-columns:1fr}}
+.it2{margin-bottom:0;padding:8px 10px}.it2 .top{gap:6px}.it2 .nm{font-size:15px}
+.arow{display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap}.arow .states{margin-top:0;gap:4px}.arow .st{padding:4px 8px;font-size:12.5px}
+.arow .note{flex:1;min-width:120px;margin-top:0;padding:5px 8px;font-size:13px}
+.addft2{padding:4px 9px}
+.it2 .fotos{margin-top:6px}.it2 .ft,.it2 .ft img{width:54px;height:54px}
 #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 16px;border-radius:10px;font-size:14px;opacity:0;transition:.25s;z-index:50;pointer-events:none}
 #toast.show{opacity:1}
 #gate{position:fixed;inset:0;background:var(--ink);display:flex;align-items:center;justify-content:center;z-index:100}
@@ -225,23 +233,30 @@ function vEdificio(){
 function openApt(hab,keep){
   S.open=hab;const L=latest(),cur=L[hab]||{},inf=aptInfo(L,hab);
   const rows=active().map(it=>{const r=cur[it.id];const e=r?r.estado:null;
-    const btns=JEFES?'':`<div class="states">${ESTADOS.map(([k,v])=>`<button class="st ${k} ${e===k?'on':''}" onclick="setEstado('${hab}','${it.id}','${k}')">${v}</button>`).join('')}</div>
-      <input type="text" class="note" id="n_${it.id}" placeholder="Nota (opcional): qué tiene, medida, color…" value="">`;
     const fs=S.fotos.filter(f=>f.hab===hab&&f.item===it.id);
-    const fotosHtml=(fs.length||!JEFES)?`<div class="fotos">${fs.map(f=>`<div class="ft"><img src="${fotoURL(f.path)}" loading="lazy" onclick="verFoto('${fotoURL(f.path)}','${h(nom(it.id))} · ${hab} · ${fd(f.created_at)}')">${JEFES?'':`<button onclick="delFoto('${f.id}')" title="Borrar foto">×</button>`}</div>`).join('')}${JEFES?'':`<label class="addft" title="Agregar foto">📷<span>Foto</span><input type="file" accept="image/*" multiple style="display:none" onchange="subirFotos(this,'${hab}','${it.id}')"></label>`}</div>`:'';
-    return`<div class="item"><div class="top"><span class="nm">${h(it.nombre)}</span>${e?`<span class="badge b-${e}">${lab(e)}</span>`:'<span class="badge b-none">Sin revisar</span>'}</div>
-      ${r?`<div class="meta">${fd(r.created_at)} · ${h(r.autor||'')}${r.nota?' · '+h(r.nota):''}${ACC.includes(e)?` · <span class="badge b-${r.seguimiento}">${seglab(r.seguimiento)}</span>`:''}</div>`:''}${btns}${fotosHtml}</div>`}).join('');
+    const addFoto=JEFES?'':`<label class="btn sm addft2" title="Agregar foto">📷${fs.length?' '+fs.length:''}<input type="file" accept="image/*" multiple style="display:none" onchange="subirFotos(this,'${hab}','${it.id}')"></label>`;
+    const btns=JEFES?'':`<div class="arow"><div class="states">${ESTADOS.map(([k,v])=>`<button class="st ${k} ${e===k?'on':''}" onclick="setEstado('${hab}','${it.id}','${k}')">${v}</button>`).join('')}</div>
+      <input type="text" class="note" id="n_${it.id}" placeholder="Nota (opcional)" value="">${addFoto}</div>`;
+    const fotosHtml=fs.length?`<div class="fotos">${fs.map(f=>`<div class="ft"><img src="${fotoURL(f.path)}" loading="lazy" onclick="verFoto('${fotoURL(f.path)}','${h(nom(it.id))} · ${hab} · ${fd(f.created_at)}')">${JEFES?'':`<button onclick="delFoto('${f.id}')" title="Borrar foto">×</button>`}</div>`).join('')}</div>`:'';
+    return`<div class="item it2"><div class="top"><span class="nm">${h(it.nombre)}</span><span class="meta" style="margin:0;flex:1">${r?`${fd(r.created_at)} · ${h(r.autor||'')}${r.nota?' · <span style="color:var(--ink)">'+h(r.nota)+'</span>':''}`:''}</span>${r&&ACC.includes(e)?`<span class="badge b-${r.seguimiento}">${seglab(r.seguimiento)}</span>`:''}${e?`<span class="badge b-${e}">${lab(e)}</span>`:'<span class="badge b-none">Sin revisar</span>'}</div>
+      ${btns}${fotosHtml}</div>`}).join('');
   const ev=[...S.regs.filter(r=>r.hab===hab).map(r=>({d:r.created_at,t:r.tipo==='resuelto'?`✅ <b>${h(nom(r.item))}</b> resuelto${r.nota?' — '+h(r.nota):''}`:`<b>${h(nom(r.item))}</b>: <span class="badge b-${r.estado}">${lab(r.estado)}</span>${r.nota?' — '+h(r.nota):''}`,w:r.autor})),
     ...S.inc.filter(x=>String(x.hab).trim()===hab&&!S.ocultas[x.id]).map(x=>({d:x.fecha,t:'🔧 Incidencia: '+h(x.desc)}))].sort((a,b)=>String(b.d).localeCompare(String(a.d)));
+  const prevOv=document.querySelector('.overlay');const prevScroll=prevOv?prevOv.scrollTop:0;
+  const notas={};document.querySelectorAll('#ov input.note').forEach(i=>{if(i.value)notas[i.id]=i.value});
+  const foco=document.activeElement&&document.activeElement.id;
   document.getElementById('ov').innerHTML=`<div class="overlay" onclick="if(event.target===this)closeApt()"><div class="panel">
     <div class="flex"><h2>${hab}</h2><span class="muted">${tipo(hab)} · ${inf.rev}/${inf.total} revisados${inf.last?' · última '+fd(inf.last):''}</span><span class="sp"></span><button class="btn" onclick="closeApt()">Cerrar</button></div>
     ${datosPiso(hab)}
     ${!JEFES&&inf.rev<inf.total?`<div style="margin:10px 0"><button class="btn sm" onclick="restoBien('${hab}')">Marcar los sin revisar como Bien</button></div>`:'<div style="height:10px"></div>'}
-    ${rows}
-    <h3 style="margin-top:18px">Historial del piso</h3>
+    <div class="itgrid">${rows}</div>
+    <h3 style="margin-top:14px">Historial del piso</h3>
     <div class="tl">${ev.length?ev.map(e=>`<div class="ev"><div class="d">${fd(e.d)}${e.w?' · '+h(e.w):''}</div>${e.t}</div>`).join(''):'<div class="muted">Sin registros todavía.</div>'}</div>
   </div></div>`;
-  if(!keep)document.querySelector('.overlay').scrollTop=0;
+  const ov=document.querySelector('.overlay');
+  if(keep&&prevOv){ov.scrollTop=prevScroll;for(const id in notas){const i=document.getElementById(id);if(i&&id!==S.notaGuardada)i.value=notas[id]}if(foco){const f=document.getElementById(foco);if(f&&f.tagName==='INPUT')f.focus()}}
+  else ov.scrollTop=0;
+  S.notaGuardada=null;
 }
 function closeApt(){S.open=null;document.getElementById('ov').innerHTML=''}
 const AIRE={verano:['☀️ Forzado verano','#fdebd3','#8a4f0a'],invierno:['❄️ Forzado invierno','#e2ecfb','#1e4f91']};
@@ -266,7 +281,7 @@ function tipo(hab){
 const nom=id=>(S.items.find(i=>i.id===id)||{nombre:id}).nombre;
 
 async function setEstado(hab,item,estado){
-  const nota=(document.getElementById('n_'+item)?.value||'').trim();
+  const nota=(document.getElementById('n_'+item)?.value||'').trim();S.notaGuardada='n_'+item;
   const prev=(latest()[hab]||{})[item];
   const seguimiento=prev&&ACC.includes(prev.estado)&&ACC.includes(estado)?prev.seguimiento:'detectado';
   try{const [r]=await api('rev_registros',{method:'POST',body:JSON.stringify({hab,item,estado,nota:nota||null,autor:who,seguimiento})});S.regs.push(r);toast(`${hab} · ${nom(item)}: ${lab(estado)}`);render()}
