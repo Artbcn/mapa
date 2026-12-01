@@ -88,6 +88,12 @@ h3{font-size:16px;margin:0 0 10px}
 .hm-1{background:#2f9e5b;color:#fff}.hm-2{background:#9fd8b4;color:#14532d}.hm-3{background:#f5d08a;color:#6b4508}.hm-4{background:#f0a3a3;color:#7a1f1f}
 .hm-txt{background:#e2ecfb;color:#1e4f91}
 .hm-leg span{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--mut)}.hm-leg i.hm{height:14px;min-width:22px;display:inline-block}
+
+.fotos{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.ft{position:relative;width:72px;height:72px}.ft img{width:72px;height:72px;object-fit:cover;border-radius:8px;cursor:zoom-in;border:1px solid var(--line)}
+.ft button{position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;border:0;background:#c33;color:#fff;font-size:13px;line-height:20px;cursor:pointer;padding:0}
+.addft{width:72px;height:72px;border:1.5px dashed var(--line);border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;font-size:20px;color:var(--mut);background:#fff}.addft span{font-size:11px}
+#lb{position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:60;display:none;flex-direction:column;align-items:center;justify-content:center;padding:16px;cursor:zoom-out}#lb img{max-width:100%;max-height:85vh;border-radius:8px}#lb div{color:#fff;margin-top:8px;font-size:14px}
 #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 16px;border-radius:10px;font-size:14px;opacity:0;transition:.25s;z-index:50;pointer-events:none}
 #toast.show{opacity:1}
 #gate{position:fixed;inset:0;background:var(--ink);display:flex;align-items:center;justify-content:center;z-index:100}
@@ -114,8 +120,10 @@ h3{font-size:16px;margin:0 0 10px}
 <main id="main"></main>
 <div id="ov"></div>
 <div id="toast"></div>
+<div id="lb" onclick="this.style.display='none'"><img id="lbimg"><div id="lbtxt"></div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 const SB_URL='https://nevhnfkbrwwelmokspzt.supabase.co';
 const SB_KEY='sb_publishable_O6yQOZzjCrDcRXZ34LUcwQ_AuE3XLdl';
@@ -126,7 +134,7 @@ const ESTADOS=[['bien','Bien'],['regular','Regular'],['reparar','Reparar'],['cam
 const ACC=['reparar','cambiar','reponer'];
 const SEG=[['detectado','Detectado'],['presupuesto','Presupuesto pedido'],['aprobado','Aprobado']];
 const RANK={none:0,bien:1,regular:2,reparar:3,reponer:4,cambiar:4};
-let S={ocultas:{},verOcultas:false,items:[],regs:[],inc:[],mapa:{},pdefs:[],pest:{},calM:null,tab:'edificio',open:null,filt:'todos'};
+let S={fotos:[],ocultas:{},verOcultas:false,items:[],regs:[],inc:[],mapa:{},pdefs:[],pest:{},calM:null,tab:'edificio',open:null,filt:'todos'};
 const USERS=['Sheila','Ayelen'];
 let who=localStorage.getItem('rev_who');if(!USERS.includes(who))who='Sheila';
 
@@ -143,20 +151,22 @@ async function api(path,opt={}){
 }
 async function load(){
   try{
-    const [items,regs,inc,mapa,per,ocu]=await Promise.all([
+    const [items,regs,inc,mapa,per,ocu,fotos]=await Promise.all([
       api('rev_items?select=*&order=orden.asc'),
       api('rev_registros?select=*&order=created_at.asc&limit=10000'),
       api('limp_kv?select=v&k=eq.art-incidencias-log').catch(()=>[]),
       api('mapa_datos?select=*').catch(()=>[]),
       api('limp_kv?select=k,v&k=in.(art-period-defs,art-period-estado)').catch(()=>[]),
-      api('rev_inc_ocultas?select=*').catch(()=>[])
+      api('rev_inc_ocultas?select=*').catch(()=>[]),
+      api('rev_fotos?select=*&order=created_at.desc').catch(()=>[])
     ]);
+    S.fotos=fotos;
     S.ocultas={};for(const o of ocu)S.ocultas[o.id]=o;
     for(const r of per){if(r.k==='art-period-defs')S.pdefs=r.v||[];if(r.k==='art-period-estado')S.pest=r.v||{}}
     S.mapa={};for(const r of mapa)S.mapa[r.hab]=r;
     S.items=items;S.regs=regs;
     S.inc=((inc[0]&&inc[0].v)||[]).filter(x=>/^[1-4]0[1-7]$/.test(String(x.hab||'').trim()));
-    const firma=JSON.stringify([items,regs,inc,mapa,per,ocu]);
+    const firma=JSON.stringify([items,regs,inc,mapa,per,ocu,fotos]);
     const cambio=firma!==S.firma;S.firma=firma;
     document.getElementById('sync').textContent='✓ '+new Date().toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
     if(cambio)render();
@@ -215,8 +225,10 @@ function openApt(hab,keep){
   const rows=active().map(it=>{const r=cur[it.id];const e=r?r.estado:null;
     const btns=JEFES?'':`<div class="states">${ESTADOS.map(([k,v])=>`<button class="st ${k} ${e===k?'on':''}" onclick="setEstado('${hab}','${it.id}','${k}')">${v}</button>`).join('')}</div>
       <input type="text" class="note" id="n_${it.id}" placeholder="Nota (opcional): qué tiene, medida, color…" value="">`;
+    const fs=S.fotos.filter(f=>f.hab===hab&&f.item===it.id);
+    const fotosHtml=(fs.length||!JEFES)?`<div class="fotos">${fs.map(f=>`<div class="ft"><img src="${fotoURL(f.path)}" loading="lazy" onclick="verFoto('${fotoURL(f.path)}','${h(nom(it.id))} · ${hab} · ${fd(f.created_at)}')">${JEFES?'':`<button onclick="delFoto('${f.id}')" title="Borrar foto">×</button>`}</div>`).join('')}${JEFES?'':`<label class="addft" title="Agregar foto">📷<span>Foto</span><input type="file" accept="image/*" multiple style="display:none" onchange="subirFotos(this,'${hab}','${it.id}')"></label>`}</div>`:'';
     return`<div class="item"><div class="top"><span class="nm">${h(it.nombre)}</span>${e?`<span class="badge b-${e}">${lab(e)}</span>`:'<span class="badge b-none">Sin revisar</span>'}</div>
-      ${r?`<div class="meta">${fd(r.created_at)} · ${h(r.autor||'')}${r.nota?' · '+h(r.nota):''}${ACC.includes(e)?` · <span class="badge b-${r.seguimiento}">${seglab(r.seguimiento)}</span>`:''}</div>`:''}${btns}</div>`}).join('');
+      ${r?`<div class="meta">${fd(r.created_at)} · ${h(r.autor||'')}${r.nota?' · '+h(r.nota):''}${ACC.includes(e)?` · <span class="badge b-${r.seguimiento}">${seglab(r.seguimiento)}</span>`:''}</div>`:''}${btns}${fotosHtml}</div>`}).join('');
   const ev=[...S.regs.filter(r=>r.hab===hab).map(r=>({d:r.created_at,t:r.tipo==='resuelto'?`✅ <b>${h(nom(r.item))}</b> resuelto${r.nota?' — '+h(r.nota):''}`:`<b>${h(nom(r.item))}</b>: <span class="badge b-${r.estado}">${lab(r.estado)}</span>${r.nota?' — '+h(r.nota):''}`,w:r.autor})),
     ...S.inc.filter(x=>String(x.hab).trim()===hab&&!S.ocultas[x.id]).map(x=>({d:x.fecha,t:'🔧 Incidencia: '+h(x.desc)}))].sort((a,b)=>String(b.d).localeCompare(String(a.d)));
   document.getElementById('ov').innerHTML=`<div class="overlay" onclick="if(event.target===this)closeApt()"><div class="panel">
@@ -230,11 +242,20 @@ function openApt(hab,keep){
   if(!keep)document.querySelector('.overlay').scrollTop=0;
 }
 function closeApt(){S.open=null;document.getElementById('ov').innerHTML=''}
+const AIRE={verano:['☀️ Forzado verano','#fdebd3','#8a4f0a'],invierno:['❄️ Forzado invierno','#e2ecfb','#1e4f91']};
 function datosPiso(hab){
-  const d=S.mapa[hab];if(!d)return'';
+  const d=S.mapa[hab]||{};
   const ll={ok:'✓ OK',no_probada:'Sin probar',falla:'✕ Falla'}[d.llave_maestra]||'—';
-  const f=[['TV',d.tv],['Suelo baño',d.color_suelo_bano],['Llave maestra',ll],['Barrera ducha',d.barrera_ducha?'Sí':'No']];
-  return`<div class="item" style="margin-top:10px"><div class="nm" style="margin-bottom:4px">Datos del piso</div><div class="flex muted">${f.map(([k,v])=>`<span><b style="color:var(--ink);font-weight:500">${k}:</b> ${h(v||'—')}</span>`).join('')}</div></div>`;
+  const f=[['TV',d.tv],['Suelo baño',d.color_suelo_bano],['Llave maestra',ll],['Barrera ducha',d.barrera_ducha?'Sí':(d.hab?'No':'')]];
+  const ma=AIRE[d.modo_aire];
+  const aire=JEFES?`<span><b style="color:var(--ink);font-weight:500">Modo aire:</b> ${ma?`<span class="badge" style="background:${ma[1]};color:${ma[2]}">${ma[0]}</span>`:'—'}</span>`
+    :`<span class="flex" style="gap:4px"><b style="color:var(--ink);font-weight:500">Modo aire:</b>${Object.entries(AIRE).map(([k,[t,bg,fg]])=>`<button class="st" style="${d.modo_aire===k?`background:${bg};border-color:${fg};color:${fg}`:''}" onclick="setAire('${hab}','${k}')">${t}</button>`).join('')}</span>`;
+  return`<div class="item" style="margin-top:10px"><div class="nm" style="margin-bottom:4px">Datos del piso</div><div class="flex muted">${f.map(([k,v])=>`<span><b style="color:var(--ink);font-weight:500">${k}:</b> ${h(v||'—')}</span>`).join('')}${aire}</div></div>`;
+}
+async function setAire(hab,modo){
+  const nuevo=(S.mapa[hab]||{}).modo_aire===modo?null:modo;
+  try{const [r]=await api('mapa_datos?on_conflict=hab',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=representation'},body:JSON.stringify({hab,modo_aire:nuevo,updated_at:new Date().toISOString()})});
+    S.mapa[hab]=r;toast(nuevo?'Modo aire: '+AIRE[nuevo][0]:'Modo aire sin dato');openApt(hab,true)}catch(e){toast('No se pudo guardar')}
 }
 function tipo(hab){
   if(hab==='104'||hab==='106')return'Twin · interior con terraza';
@@ -439,6 +460,30 @@ async function mostrarInc(id){
   try{await api('rev_inc_ocultas?id=eq.'+encodeURIComponent(id),{method:'DELETE'});delete S.ocultas[id];toast('Vuelve a mostrarse');render();reabrir(open)}catch(e){toast('No se pudo guardar')}
 }
 function reabrir(habs){document.querySelectorAll('details.hp').forEach(d=>{const n=d.querySelector('summary .mono');if(n&&habs.includes(n.textContent))d.open=true})}
+const BUCKET='revision-fotos';
+let sbc=null;function sbClient(){if(!sbc&&window.supabase)sbc=supabase.createClient(SB_URL,SB_KEY);return sbc}
+const fotoURL=path=>`${SB_URL}/storage/v1/object/public/${BUCKET}/${path.split('/').map(encodeURIComponent).join('/')}`;
+function verFoto(u,t){document.getElementById('lbimg').src=u;document.getElementById('lbtxt').textContent=t;document.getElementById('lb').style.display='flex'}
+function comprimir(file,max=1600,q=.75){return new Promise((res,rej)=>{const img=new Image();const url=URL.createObjectURL(file);
+  img.onload=()=>{let w=img.width,hh=img.height;const k=Math.min(1,max/Math.max(w,hh));w=Math.round(w*k);hh=Math.round(hh*k);
+    const c=document.createElement('canvas');c.width=w;c.height=hh;c.getContext('2d').drawImage(img,0,0,w,hh);URL.revokeObjectURL(url);c.toBlob(b=>b?res(b):rej(new Error('blob')),'image/jpeg',q)};
+  img.onerror=()=>rej(new Error('img'));img.src=url})}
+async function subirFotos(inp,hab,item){
+  const files=[...inp.files];inp.value='';if(!files.length)return;
+  const c=sbClient();if(!c)return toast('No cargó el módulo de fotos. Recargá la página.');
+  let ok=0;toast(`Subiendo ${files.length} foto(s)…`);
+  for(const f of files){
+    try{const blob=await comprimir(f);const path=`${hab}/${item}/${Date.now()}-${Math.random().toString(36).slice(2,7)}.jpg`;
+      const {error}=await c.storage.from(BUCKET).upload(path,blob,{contentType:'image/jpeg'});if(error)throw error;
+      const [r]=await api('rev_fotos',{method:'POST',body:JSON.stringify({hab,item,path,autor:who})});S.fotos.unshift(r);ok++;
+    }catch(e){console.error(e)}
+  }
+  toast(ok===files.length?'Foto(s) guardada(s)':`Se guardaron ${ok} de ${files.length}`);openApt(hab,true);
+}
+async function delFoto(id){
+  const f=S.fotos.find(x=>x.id===id);if(!f||!confirm('¿Borrar esta foto?'))return;
+  try{const c=sbClient();if(c)await c.storage.from(BUCKET).remove([f.path]);await api('rev_fotos?id=eq.'+id,{method:'DELETE'});S.fotos=S.fotos.filter(x=>x.id!==id);toast('Foto borrada');openApt(f.hab,true)}catch(e){toast('No se pudo borrar')}
+}
 function vAjustes(){
   const link=location.origin+location.pathname+'?jefes';
   return`<div class="card"><h3>Quién revisa</h3><div class="flex"><select onchange="who=this.value;localStorage.setItem('rev_who',who);tabs()">${USERS.map(n=>`<option ${who===n?'selected':''}>${n}</option>`).join('')}</select></div></div>
@@ -469,7 +514,7 @@ function enter(){
   who=document.getElementById('who').value;localStorage.setItem('rev_who',who);sessionStorage.setItem('rev_ok','1');
   document.getElementById('gate').style.display='none';load();
 }
-document.addEventListener('keydown',e=>{if(e.key==='Escape')closeApt();if(e.key==='Enter'&&document.getElementById('gate').style.display!=='none')enter()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){const lb=document.getElementById('lb');if(lb.style.display==='flex'){lb.style.display='none';return}closeApt()}if(e.key==='Enter'&&document.getElementById('gate').style.display!=='none')enter()});
 if(JEFES)document.getElementById('lnkmapa').remove();
 if(!JEFES&&!sessionStorage.getItem('rev_ok')){document.getElementById('gate').style.display='flex';document.getElementById('who').value=who}else load();
 setInterval(()=>{const f=document.activeElement;if(!(f&&/INPUT|SELECT|TEXTAREA/.test(f.tagName)))load()},30000);
