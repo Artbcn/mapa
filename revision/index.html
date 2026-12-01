@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ART · Revisión de pisos</title>
+<meta name="theme-color" content="#1f2a37">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f4f2ee;--card:#fff;--ink:#1f2a37;--mut:#6b7280;--line:#e5e1d8;--acc:#1f2a37;
+--bien:#2f9e5b;--bienb:#e3f4ea;--reg:#c9a227;--regb:#fbf3d6;--rep:#e08a1e;--repb:#fdebd3;--cam:#d64545;--camb:#fbe1e1;--rpo:#7b5cc4;--rpob:#ece6fa;--none:#d6d3cc}
+*{box-sizing:border-box}
+body{margin:0;font-family:Outfit,system-ui,sans-serif;background:var(--bg);color:var(--ink);-webkit-tap-highlight-color:transparent}
+.mono{font-family:'IBM Plex Mono',monospace}
+header{position:sticky;top:0;z-index:5;background:var(--ink);color:#fff;padding:12px 16px 0}
+header .row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+header h1{font-size:18px;font-weight:600;margin:0}
+header .sub{font-size:12px;opacity:.7}
+.tabs{display:flex;gap:4px;margin-top:10px;overflow-x:auto}
+.tab{background:none;border:0;color:#fff;opacity:.6;font:500 14px Outfit;padding:8px 12px;border-bottom:3px solid transparent;cursor:pointer;white-space:nowrap}
+.tab.on{opacity:1;border-bottom-color:#fff}
+main{max-width:980px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:14px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.stat b{display:block;font:500 24px 'IBM Plex Mono'}
+.stat span{font-size:12px;color:var(--mut)}
+.floor{display:grid;grid-template-columns:40px repeat(7,1fr);gap:6px;margin-bottom:6px;align-items:stretch}
+.flab{font:500 12px 'IBM Plex Mono';color:var(--mut);display:flex;align-items:center}
+.cell{border-radius:10px;border:2px solid var(--none);background:#fff;padding:6px 4px;text-align:center;cursor:pointer;min-height:64px;display:flex;flex-direction:column;justify-content:center}
+.cell .n{font:600 18px 'IBM Plex Mono'}
+.cell .p{font-size:11px;color:var(--mut)}
+.c-bien{border-color:var(--bien);background:var(--bienb)}
+.c-regular{border-color:var(--reg);background:var(--regb)}
+.c-reparar{border-color:var(--rep);background:var(--repb)}
+.c-cambiar,.c-reponer{border-color:var(--cam);background:var(--camb)}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--mut);margin-top:8px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:4px;vertical-align:-1px;border:2px solid}
+.badge{display:inline-block;font-size:12px;font-weight:500;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.b-bien{background:var(--bienb);color:#1d6b3c}.b-regular{background:var(--regb);color:#7a6210}.b-reparar{background:var(--repb);color:#8a4f0a}.b-cambiar{background:var(--camb);color:#9b2727}.b-reponer{background:var(--rpob);color:#4c3591}.b-none{background:#eee;color:#777}
+.b-detectado{background:#eee;color:#555}.b-presupuesto{background:#e2ecfb;color:#1e4f91}.b-aprobado{background:#e3f4ea;color:#1d6b3c}
+.btn{border:1px solid var(--line);background:#fff;border-radius:9px;padding:7px 12px;font:500 14px Outfit;cursor:pointer;color:var(--ink)}
+.btn.pri{background:var(--ink);color:#fff;border-color:var(--ink)}
+.btn.sm{padding:4px 9px;font-size:13px}
+.btn:disabled{opacity:.4}
+.overlay{position:fixed;inset:0;background:rgba(20,25,35,.5);z-index:20;display:flex;justify-content:center;align-items:flex-start;overflow:auto;padding:20px 10px}
+.panel{background:var(--bg);border-radius:16px;width:100%;max-width:720px;padding:16px}
+.panel h2{margin:0;font:600 26px 'IBM Plex Mono'}
+.item{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px}
+.item .top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.item .nm{font-weight:600}
+.item .meta{font-size:12px;color:var(--mut);margin-top:3px}
+.states{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
+.st{border:1.5px solid var(--line);background:#fff;border-radius:8px;padding:5px 9px;font:500 13px Outfit;cursor:pointer}
+.st.bien.on{background:var(--bien);border-color:var(--bien);color:#fff}
+.st.regular.on{background:var(--reg);border-color:var(--reg);color:#fff}
+.st.reparar.on{background:var(--rep);border-color:var(--rep);color:#fff}
+.st.cambiar.on{background:var(--cam);border-color:var(--cam);color:#fff}
+.st.reponer.on{background:var(--rpo);border-color:var(--rpo);color:#fff}
+input[type=text],select{font:400 14px Outfit;border:1px solid var(--line);border-radius:8px;padding:7px 9px;background:#fff;color:var(--ink)}
+.note{width:100%;margin-top:6px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-weight:500;color:var(--mut);font-size:12px;padding:6px;border-bottom:1px solid var(--line)}
+td{padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+.chips{display:flex;flex-wrap:wrap;gap:4px}
+.chip{font:500 12px 'IBM Plex Mono';background:#f0ede6;border-radius:6px;padding:2px 6px;cursor:pointer}
+.tl{border-left:2px solid var(--line);margin-left:6px;padding-left:12px}
+.tl .ev{margin-bottom:10px;font-size:14px}
+.tl .ev .d{font:500 12px 'IBM Plex Mono';color:var(--mut)}
+.muted{color:var(--mut);font-size:13px}
+h3{font-size:16px;margin:0 0 10px}
+.flex{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.sp{flex:1}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 16px;border-radius:10px;font-size:14px;opacity:0;transition:.25s;z-index:50;pointer-events:none}
+#toast.show{opacity:1}
+#gate{position:fixed;inset:0;background:var(--ink);display:flex;align-items:center;justify-content:center;z-index:100}
+#gate .box{background:#fff;border-radius:16px;padding:22px;width:300px;text-align:center}
+@media(max-width:560px){.floor{grid-template-columns:28px repeat(7,1fr);gap:4px}.cell{min-height:54px;padding:4px 2px}.cell .n{font-size:14px}.cell .p{font-size:10px}}
+</style>
+</head>
+<body>
+<div id="gate" style="display:none"><div class="box">
+  <h3>ART · Revisión de pisos</h3>
+  <input id="pin" type="text" autocomplete="off" placeholder="PIN" style="width:100%;text-align:center;font-size:18px">
+  <select id="who" style="width:100%;margin-top:8px"><option>Andrés</option><option>Sheila</option></select>
+  <button class="btn pri" style="width:100%;margin-top:10px" onclick="enter()">Entrar</button>
+  <div id="pinerr" class="muted" style="color:#c33;margin-top:6px"></div>
+</div></div>
+
+<header>
+  <div class="row">
+    <div><h1>Revisión de pisos</h1><div class="sub" id="subt">ART Apartments</div></div>
+    <div class="flex"><a id="lnkmapa" href="../" class="sub" style="color:#fff">Mapa ↗</a><div class="sub mono" id="sync">…</div></div>
+  </div>
+  <nav class="tabs" id="tabs"></nav>
+</header>
+<main id="main"></main>
+<div id="ov"></div>
+<div id="toast"></div>
+
+<script>
+const SB_URL='https://nevhnfkbrwwelmokspzt.supabase.co';
+const SB_KEY='sb_publishable_O6yQOZzjCrDcRXZ34LUcwQ_AuE3XLdl';
+const PIN='ART2026';
+const JEFES=new URLSearchParams(location.search).has('jefes');
+const APTS=[4,3,2,1].map(f=>[1,2,3,4,5,6,7].map(n=>`${f}0${n}`));
+const ESTADOS=[['bien','Bien'],['regular','Regular'],['reparar','Reparar'],['cambiar','Cambiar'],['reponer','Reponer']];
+const ACC=['reparar','cambiar','reponer'];
+const SEG=[['detectado','Detectado'],['presupuesto','Presupuesto pedido'],['aprobado','Aprobado']];
+const RANK={none:0,bien:1,regular:2,reparar:3,reponer:4,cambiar:4};
+let S={items:[],regs:[],inc:[],mapa:{},tab:'edificio',open:null,filt:'todos'};
+let who=localStorage.getItem('rev_who')||'Andrés';
+
+const h=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fd=iso=>{if(!iso)return'';const d=new Date(iso);return d.toLocaleDateString('es-ES',{day:'2-digit',month:'2-digit',year:'2-digit'})};
+const lab=e=>(ESTADOS.find(x=>x[0]===e)||[0,e])[1];
+const seglab=e=>(SEG.find(x=>x[0]===e)||[0,e])[1];
+function toast(t){const el=document.getElementById('toast');el.textContent=t;el.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('show'),2200)}
+
+async function api(path,opt={}){
+  const r=await fetch(SB_URL+'/rest/v1/'+path,{...opt,headers:{apikey:SB_KEY,'Content-Type':'application/json',Prefer:'return=representation',...(opt.headers||{})}});
+  if(!r.ok)throw new Error(await r.text());
+  return r.status===204?null:r.json();
+}
+async function load(){
+  try{
+    const [items,regs,inc,mapa]=await Promise.all([
+      api('rev_items?select=*&order=orden.asc'),
+      api('rev_registros?select=*&order=created_at.asc&limit=10000'),
+      api('limp_kv?select=v&k=eq.art-incidencias-log').catch(()=>[]),
+      api('mapa_datos?select=*').catch(()=>[])
+    ]);
+    S.mapa={};for(const r of mapa)S.mapa[r.hab]=r;
+    S.items=items;S.regs=regs;
+    S.inc=((inc[0]&&inc[0].v)||[]).filter(x=>/^[1-4]0[1-7]$/.test(String(x.hab||'').trim()));
+    document.getElementById('sync').textContent='✓ '+new Date().toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
+    render();
+  }catch(e){document.getElementById('sync').textContent='⚠ sin conexión';console.error(e)}
+}
+
+const active=()=>S.items.filter(i=>i.activo);
+function latest(){const L={};for(const r of S.regs){(L[r.hab]??={})[r.item]=r}return L}
+function aptInfo(L,hab){
+  const its=active(),cur=L[hab]||{};let rev=0,worst='none',pend=0,last=null;
+  for(const it of its){const r=cur[it.id];if(!r)continue;rev++;if(RANK[r.estado]>RANK[worst])worst=r.estado;if(ACC.includes(r.estado))pend++;if(!last||r.created_at>last)last=r.created_at}
+  return{rev,total:its.length,worst,pend,last};
+}
+function pendientes(){
+  const L=latest(),out=[];
+  for(const hab in L)for(const id in L[hab]){const r=L[hab][id];const it=S.items.find(i=>i.id===id);if(it&&it.activo&&ACC.includes(r.estado))out.push({...r,nombre:it.nombre})}
+  return out.sort((a,b)=>a.hab.localeCompare(b.hab));
+}
+
+function tabs(){
+  const t=[['edificio','Edificio'],['presupuestos','Presupuestos'],['pendientes','Pendientes'],['historial','Historial']];
+  if(!JEFES)t.push(['ajustes','Ajustes']);
+  document.getElementById('tabs').innerHTML=t.map(([k,v])=>`<button class="tab ${S.tab===k?'on':''}" onclick="S.tab='${k}';render()">${v}</button>`).join('');
+  document.getElementById('subt').textContent=JEFES?'ART Apartments · vista dirección':'ART Apartments · '+who;
+}
+function render(){
+  tabs();
+  const m=document.getElementById('main');
+  m.innerHTML=({edificio:vEdificio,presupuestos:vPresu,pendientes:vPend,historial:vHist,ajustes:vAjustes}[S.tab]||vEdificio)();
+  if(S.open)openApt(S.open,true);
+}
+
+function vEdificio(){
+  const L=latest();let full=0,some=0;
+  for(const f of APTS)for(const a of f){const i=aptInfo(L,a);if(i.rev&&i.rev===i.total)full++;if(i.rev)some++}
+  const P=pendientes();const c=e=>P.filter(p=>p.estado===e).length;
+  let g='';
+  APTS.forEach((f,fi)=>{g+=`<div class="floor"><div class="flab">P${4-fi}</div>`+f.map(a=>{const i=aptInfo(L,a);
+    const cls=i.rev?'c-'+i.worst:'';const p=i.rev?`${i.rev}/${i.total}${i.pend?' · '+i.pend+' ⚠':''}`:'sin revisar';
+    return`<div class="cell ${cls}" onclick="openApt('${a}')"><div class="n">${a}</div><div class="p">${p}</div></div>`}).join('')+'</div>'});
+  return`<div class="stats">
+    <div class="stat"><b>${full}/28</b><span>pisos revisados completos</span></div>
+    <div class="stat"><b>${some-full}</b><span>revisión a medias</span></div>
+    <div class="stat"><b>${c('reparar')}</b><span>cosas a reparar</span></div>
+    <div class="stat"><b>${c('cambiar')}</b><span>cosas a cambiar</span></div>
+    <div class="stat"><b>${c('reponer')}</b><span>cosas a reponer</span></div></div>
+  <div class="card">${g}
+  <div class="legend"><span><i style="border-color:var(--none)"></i>Sin revisar</span><span><i style="border-color:var(--bien);background:var(--bienb)"></i>Todo bien</span><span><i style="border-color:var(--reg);background:var(--regb)"></i>Regular</span><span><i style="border-color:var(--rep);background:var(--repb)"></i>A reparar</span><span><i style="border-color:var(--cam);background:var(--camb)"></i>Cambiar / reponer</span></div></div>
+  <p class="muted">Tocá un piso para ver su estado ${JEFES?'y el historial':', revisarlo y ver el historial'}.</p>`;
+}
+
+function openApt(hab,keep){
+  S.open=hab;const L=latest(),cur=L[hab]||{},inf=aptInfo(L,hab);
+  const rows=active().map(it=>{const r=cur[it.id];const e=r?r.estado:null;
+    const btns=JEFES?'':`<div class="states">${ESTADOS.map(([k,v])=>`<button class="st ${k} ${e===k?'on':''}" onclick="setEstado('${hab}','${it.id}','${k}')">${v}</button>`).join('')}</div>
+      <input type="text" class="note" id="n_${it.id}" placeholder="Nota (opcional): qué tiene, medida, color…" value="">`;
+    return`<div class="item"><div class="top"><span class="nm">${h(it.nombre)}</span>${e?`<span class="badge b-${e}">${lab(e)}</span>`:'<span class="badge b-none">Sin revisar</span>'}</div>
+      ${r?`<div class="meta">${fd(r.created_at)} · ${h(r.autor||'')}${r.nota?' · '+h(r.nota):''}${ACC.includes(e)?` · <span class="badge b-${r.seguimiento}">${seglab(r.seguimiento)}</span>`:''}</div>`:''}${btns}</div>`}).join('');
+  const ev=[...S.regs.filter(r=>r.hab===hab).map(r=>({d:r.created_at,t:r.tipo==='resuelto'?`✅ <b>${h(nom(r.item))}</b> resuelto${r.nota?' — '+h(r.nota):''}`:`<b>${h(nom(r.item))}</b>: <span class="badge b-${r.estado}">${lab(r.estado)}</span>${r.nota?' — '+h(r.nota):''}`,w:r.autor})),
+    ...S.inc.filter(x=>String(x.hab).trim()===hab).map(x=>({d:x.fecha,t:'🔧 Incidencia: '+h(x.desc)}))].sort((a,b)=>String(b.d).localeCompare(String(a.d)));
+  document.getElementById('ov').innerHTML=`<div class="overlay" onclick="if(event.target===this)closeApt()"><div class="panel">
+    <div class="flex"><h2>${hab}</h2><span class="muted">${tipo(hab)} · ${inf.rev}/${inf.total} revisados${inf.last?' · última '+fd(inf.last):''}</span><span class="sp"></span><button class="btn" onclick="closeApt()">Cerrar</button></div>
+    ${datosPiso(hab)}
+    ${!JEFES&&inf.rev<inf.total?`<div style="margin:10px 0"><button class="btn sm" onclick="restoBien('${hab}')">Marcar los sin revisar como Bien</button></div>`:'<div style="height:10px"></div>'}
+    ${rows}
+    <h3 style="margin-top:18px">Historial del piso</h3>
+    <div class="tl">${ev.length?ev.map(e=>`<div class="ev"><div class="d">${fd(e.d)}${e.w?' · '+h(e.w):''}</div>${e.t}</div>`).join(''):'<div class="muted">Sin registros todavía.</div>'}</div>
+  </div></div>`;
+  if(!keep)document.querySelector('.overlay').scrollTop=0;
+}
+function closeApt(){S.open=null;document.getElementById('ov').innerHTML=''}
+function datosPiso(hab){
+  const d=S.mapa[hab];if(!d)return'';
+  const ll={ok:'✓ OK',no_probada:'Sin probar',falla:'✕ Falla'}[d.llave_maestra]||'—';
+  const f=[['TV',d.tv],['Suelo baño',d.color_suelo_bano],['Llave maestra',ll],['Barrera ducha',d.barrera_ducha?'Sí':'No']];
+  return`<div class="item" style="margin-top:10px"><div class="nm" style="margin-bottom:4px">Datos del piso</div><div class="flex muted">${f.map(([k,v])=>`<span><b style="color:var(--ink);font-weight:500">${k}:</b> ${h(v||'—')}</span>`).join('')}</div></div>`;
+}
+function tipo(hab){
+  if(hab==='104'||hab==='106')return'Twin · interior con terraza';
+  return({'1':'Twin · balconcito repisa','2':'2 dormitorios twin · balcón','3':'Matrimonial · sin balcón','4':'Twin · interior','5':'1 dormitorio matrimonial · balcón','6':'Twin · interior','7':'Twin · sin balcón'})[hab.slice(-1)]||'';
+}
+const nom=id=>(S.items.find(i=>i.id===id)||{nombre:id}).nombre;
+
+async function setEstado(hab,item,estado){
+  const nota=(document.getElementById('n_'+item)?.value||'').trim();
+  const prev=(latest()[hab]||{})[item];
+  const seguimiento=prev&&ACC.includes(prev.estado)&&ACC.includes(estado)?prev.seguimiento:'detectado';
+  try{const [r]=await api('rev_registros',{method:'POST',body:JSON.stringify({hab,item,estado,nota:nota||null,autor:who,seguimiento})});S.regs.push(r);toast(`${hab} · ${nom(item)}: ${lab(estado)}`);render()}
+  catch(e){toast('No se pudo guardar. Revisá la conexión.')}
+}
+async function restoBien(hab){
+  const cur=latest()[hab]||{};const rows=active().filter(i=>!cur[i.id]).map(i=>({hab,item:i.id,estado:'bien',autor:who}));
+  if(!rows.length)return;
+  try{const r=await api('rev_registros',{method:'POST',body:JSON.stringify(rows)});S.regs.push(...r);toast('Marcados como Bien');render()}catch(e){toast('No se pudo guardar')}
+}
+async function setSeg(id,seg){
+  try{await api('rev_registros?id=eq.'+id,{method:'PATCH',body:JSON.stringify({seguimiento:seg,updated_at:new Date().toISOString()})});const r=S.regs.find(x=>x.id===id);if(r)r.seguimiento=seg;toast('Actualizado');render()}catch(e){toast('No se pudo guardar')}
+}
+async function resolver(id){
+  const p=S.regs.find(x=>x.id===id);if(!p||!confirm(`¿Marcar como resuelto: ${p.hab} · ${nom(p.item)} (${lab(p.estado)})?`))return;
+  try{const [r]=await api('rev_registros',{method:'POST',body:JSON.stringify({hab:p.hab,item:p.item,estado:'bien',tipo:'resuelto',nota:lab(p.estado)+(p.nota?': '+p.nota:''),autor:who})});S.regs.push(r);toast('Resuelto');render()}catch(e){toast('No se pudo guardar')}
+}
+
+function presuData(){
+  const P=pendientes(),by={};
+  for(const p of P){(by[p.nombre]??={reparar:[],cambiar:[],reponer:[]})[p.estado].push(p)}
+  return by;
+}
+function vPresu(){
+  const by=presuData(),names=Object.keys(by).sort();
+  if(!names.length)return`<div class="card muted">Todavía no hay nada para reparar, cambiar o reponer.</div>`;
+  const cell=arr=>arr.length?`<b class="mono">${arr.length}</b><div class="chips" style="margin-top:4px">${arr.map(p=>`<span class="chip" title="${h(p.nota||'')}" onclick="openApt('${p.hab}')">${p.hab}</span>`).join('')}</div>`:'<span class="muted">—</span>';
+  const tot=e=>names.reduce((s,n)=>s+by[n][e].length,0);
+  return`<div class="card"><div class="flex"><h3 style="margin:0">Qué hay que presupuestar</h3><span class="sp"></span>
+    <button class="btn sm" onclick="copiarResumen()">Copiar resumen</button><button class="btn sm" onclick="csv()">Descargar Excel (CSV)</button></div>
+    <p class="muted">Cuenta solo lo que sigue pendiente. Tocá un número de piso para abrirlo.</p>
+    <div style="overflow-x:auto"><table><tr><th>Elemento</th><th>Reparar</th><th>Cambiar</th><th>Reponer</th><th>Total</th></tr>
+    ${names.map(n=>{const b=by[n];return`<tr><td><b>${h(n)}</b></td><td>${cell(b.reparar)}</td><td>${cell(b.cambiar)}</td><td>${cell(b.reponer)}</td><td class="mono"><b>${b.reparar.length+b.cambiar.length+b.reponer.length}</b></td></tr>`}).join('')}
+    <tr><td><b>Total</b></td><td class="mono"><b>${tot('reparar')}</b></td><td class="mono"><b>${tot('cambiar')}</b></td><td class="mono"><b>${tot('reponer')}</b></td><td class="mono"><b>${tot('reparar')+tot('cambiar')+tot('reponer')}</b></td></tr></table></div></div>
+    <div class="card"><h3>Seguimiento de presupuestos</h3>${SEG.map(([k,v])=>{const n=pendientes().filter(p=>p.seguimiento===k).length;return`<span class="badge b-${k}" style="margin-right:6px">${v}: ${n}</span>`}).join('')}</div>`;
+}
+function copiarResumen(){
+  const by=presuData();let t=`ART Apartments — necesidades detectadas (${fd(new Date().toISOString())})\n`;
+  for(const n of Object.keys(by).sort())for(const e of ACC){const a=by[n][e];if(a.length)t+=`\n• ${n} — ${lab(e).toLowerCase()}: ${a.length} (${a.map(p=>p.hab).join(', ')})`}
+  navigator.clipboard.writeText(t).then(()=>toast('Resumen copiado'),()=>prompt('Copiá el texto:',t));
+}
+function csv(){
+  const rows=[['Piso','Elemento','Acción','Nota','Detectado','Por','Seguimiento']].concat(pendientes().map(p=>[p.hab,p.nombre,lab(p.estado),p.nota||'',fd(p.created_at),p.autor||'',seglab(p.seguimiento)]));
+  const s='﻿'+rows.map(r=>r.map(x=>`"${String(x).replace(/"/g,'""')}"`).join(';')).join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([s],{type:'text/csv'}));a.download=`ART_necesidades_${new Date().toISOString().slice(0,10)}.csv`;a.click();
+}
+
+function vPend(){
+  let P=pendientes();if(S.filt!=='todos')P=P.filter(p=>p.estado===S.filt||p.seguimiento===S.filt);
+  const f=[['todos','Todos'],...ACC.map(e=>[e,lab(e)]),...SEG];
+  return`<div class="card"><div class="flex">${f.map(([k,v])=>`<button class="btn sm ${S.filt===k?'pri':''}" onclick="S.filt='${k}';render()">${v}</button>`).join('')}</div></div>
+  <div class="card" style="overflow-x:auto">${P.length?`<table><tr><th>Piso</th><th>Elemento</th><th>Acción</th><th>Nota</th><th>Detectado</th><th>Seguimiento</th>${JEFES?'':'<th></th>'}</tr>
+  ${P.map(p=>`<tr><td class="mono"><span class="chip" onclick="openApt('${p.hab}')">${p.hab}</span></td><td>${h(p.nombre)}</td><td><span class="badge b-${p.estado}">${lab(p.estado)}</span></td><td>${h(p.nota||'')}</td><td class="mono">${fd(p.created_at)}</td>
+   <td>${JEFES?`<span class="badge b-${p.seguimiento}">${seglab(p.seguimiento)}</span>`:`<select onchange="setSeg('${p.id}',this.value)">${SEG.map(([k,v])=>`<option value="${k}" ${p.seguimiento===k?'selected':''}>${v}</option>`).join('')}</select>`}</td>
+   ${JEFES?'':`<td><button class="btn sm" onclick="resolver('${p.id}')">✓ Resuelto</button></td>`}</tr>`).join('')}</table>`:'<div class="muted">Nada pendiente con este filtro.</div>'}</div>`;
+}
+
+function vHist(){
+  const ev=[...S.regs.map(r=>({d:r.created_at,hab:r.hab,t:r.tipo==='resuelto'?`✅ ${h(nom(r.item))} resuelto`:`${h(nom(r.item))}: <span class="badge b-${r.estado}">${lab(r.estado)}</span>${r.nota?' — '+h(r.nota):''}`,w:r.autor})),
+    ...S.inc.map(x=>({d:x.fecha,hab:String(x.hab).trim(),t:'🔧 Incidencia: '+h(x.desc)}))]
+    .filter(e=>!e.t.includes('b-bien')||e.t.startsWith('✅')).sort((a,b)=>String(b.d).localeCompare(String(a.d))).slice(0,300);
+  return`<div class="card"><h3>Últimos movimientos</h3><p class="muted">Revisiones con algo para hacer, resueltos e incidencias de mantenimiento. El detalle completo está en la ficha de cada piso.</p>
+  <div class="tl">${ev.map(e=>`<div class="ev"><div class="d">${fd(e.d)} · <span class="chip" onclick="openApt('${e.hab}')">${e.hab}</span>${e.w?' · '+h(e.w):''}</div>${e.t}</div>`).join('')||'<div class="muted">Sin movimientos.</div>'}</div></div>`;
+}
+
+function vAjustes(){
+  const link=location.origin+location.pathname+'?jefes';
+  return`<div class="card"><h3>Quién revisa</h3><div class="flex"><select onchange="who=this.value;localStorage.setItem('rev_who',who);tabs()">${['Andrés','Sheila'].map(n=>`<option ${who===n?'selected':''}>${n}</option>`).join('')}</select></div></div>
+  <div class="card"><h3>Elementos que se revisan</h3>
+   ${S.items.map(i=>`<div class="flex" style="margin-bottom:6px"><input type="text" value="${h(i.nombre)}" onchange="updItem('${i.id}',{nombre:this.value})" style="flex:1"><label class="muted"><input type="checkbox" ${i.activo?'checked':''} onchange="updItem('${i.id}',{activo:this.checked})"> activo</label></div>`).join('')}
+   <div class="flex" style="margin-top:10px"><input type="text" id="newit" placeholder="Nuevo elemento (ej. Sillas, Cortinas)" style="flex:1"><button class="btn pri" onclick="addItem()">Agregar</button></div>
+   <p class="muted">Desactivar un elemento lo saca de la revisión y de los conteos, sin borrar su historial.</p></div>
+  <div class="card"><h3>Link para los jefes</h3><p class="muted">Abre la app en modo solo lectura, sin PIN.</p>
+   <div class="flex"><input type="text" readonly value="${h(link)}" style="flex:1"><button class="btn" onclick="navigator.clipboard.writeText('${link}');toast('Link copiado')">Copiar</button></div></div>`;
+}
+async function updItem(id,patch){try{await api('rev_items?id=eq.'+id,{method:'PATCH',body:JSON.stringify({...patch,updated_at:new Date().toISOString()})});Object.assign(S.items.find(i=>i.id===id),patch);toast('Guardado');render()}catch(e){toast('No se pudo guardar')}}
+async function addItem(){
+  const n=document.getElementById('newit').value.trim();if(!n)return;
+  if(S.items.some(i=>i.nombre.toLowerCase()===n.toLowerCase()))return toast('Ese elemento ya existe');
+  const id=n.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,'_')+'_'+Date.now().toString(36).slice(-3);
+  try{const [r]=await api('rev_items',{method:'POST',body:JSON.stringify({id,nombre:n,orden:S.items.length+1})});S.items.push(r);toast('Agregado');render()}catch(e){toast('No se pudo guardar')}
+}
+
+function enter(){
+  if(document.getElementById('pin').value.trim().toUpperCase()!==PIN){document.getElementById('pinerr').textContent='PIN incorrecto';return}
+  who=document.getElementById('who').value;localStorage.setItem('rev_who',who);sessionStorage.setItem('rev_ok','1');
+  document.getElementById('gate').style.display='none';load();
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeApt();if(e.key==='Enter'&&document.getElementById('gate').style.display!=='none')enter()});
+if(JEFES)document.getElementById('lnkmapa').remove();
+if(!JEFES&&!sessionStorage.getItem('rev_ok')){document.getElementById('gate').style.display='flex';document.getElementById('who').value=who}else load();
+setInterval(()=>{if(!document.querySelector('.overlay input:focus'))load()},30000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
+</script>
+</body>
+</html>
