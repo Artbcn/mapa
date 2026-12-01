@@ -50,7 +50,7 @@ main{max-width:1800px;margin:0 auto;padding:14px 18px}
 .item{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px}
 .item .top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 .item .nm{font-weight:600}
-.item .meta{font-size:12px;color:var(--mut);margin-top:3px}
+.meta,.item .meta{font-size:12px;color:var(--mut);margin-top:3px}
 .states{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
 .st{border:1.5px solid var(--line);background:#fff;border-radius:8px;padding:5px 9px;font:500 13px Outfit;cursor:pointer}
 .st.bien.on{background:var(--bien);border-color:var(--bien);color:#fff}
@@ -134,7 +134,7 @@ const ESTADOS=[['bien','Bien'],['regular','Regular'],['reparar','Reparar'],['cam
 const ACC=['reparar','cambiar','reponer'];
 const SEG=[['detectado','Detectado'],['presupuesto','Presupuesto pedido'],['aprobado','Aprobado']];
 const RANK={none:0,bien:1,regular:2,reparar:3,reponer:4,cambiar:4};
-let S={fotos:[],ocultas:{},verOcultas:false,items:[],regs:[],inc:[],mapa:{},pdefs:[],pest:{},calM:null,tab:'edificio',open:null,filt:'todos'};
+let S={presus:[],presuForm:null,fotos:[],ocultas:{},verOcultas:false,items:[],regs:[],inc:[],mapa:{},pdefs:[],pest:{},calM:null,tab:'edificio',open:null,filt:'todos'};
 const USERS=['Sheila','Ayelen'];
 let who=localStorage.getItem('rev_who');if(!USERS.includes(who))who='Sheila';
 
@@ -151,25 +151,27 @@ async function api(path,opt={}){
 }
 async function load(){
   try{
-    const [items,regs,inc,mapa,per,ocu,fotos]=await Promise.all([
+    const [items,regs,inc,mapa,per,ocu,fotos,presus]=await Promise.all([
       api('rev_items?select=*&order=orden.asc'),
       api('rev_registros?select=*&order=created_at.asc&limit=10000'),
       api('limp_kv?select=v&k=eq.art-incidencias-log').catch(()=>[]),
       api('mapa_datos?select=*').catch(()=>[]),
       api('limp_kv?select=k,v&k=in.(art-period-defs,art-period-estado)').catch(()=>[]),
       api('rev_inc_ocultas?select=*').catch(()=>[]),
-      api('rev_fotos?select=*&order=created_at.desc').catch(()=>[])
+      api('rev_fotos?select=*&order=created_at.desc').catch(()=>[]),
+      api('rev_presupuestos?select=*&order=created_at.asc').catch(()=>[])
     ]);
+    S.presus=presus;
     S.fotos=fotos;
     S.ocultas={};for(const o of ocu)S.ocultas[o.id]=o;
     for(const r of per){if(r.k==='art-period-defs')S.pdefs=r.v||[];if(r.k==='art-period-estado')S.pest=r.v||{}}
     S.mapa={};for(const r of mapa)S.mapa[r.hab]=r;
     S.items=items;S.regs=regs;
     S.inc=((inc[0]&&inc[0].v)||[]).filter(x=>/^[1-4]0[1-7]$/.test(String(x.hab||'').trim()));
-    const firma=JSON.stringify([items,regs,inc,mapa,per,ocu,fotos]);
+    const firma=JSON.stringify([items,regs,inc,mapa,per,ocu,fotos,presus]);
     const cambio=firma!==S.firma;S.firma=firma;
     document.getElementById('sync').textContent='✓ '+new Date().toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
-    if(cambio)render();
+    if(cambio&&!S.presuForm)render();
   }catch(e){document.getElementById('sync').textContent='⚠ sin conexión';console.error(e)}
 }
 
@@ -288,18 +290,82 @@ function presuData(){
   for(const p of P){(by[p.nombre]??={reparar:[],cambiar:[],reponer:[]})[p.estado].push(p)}
   return by;
 }
+const eur=n=>n==null||n===''?'':Number(n).toLocaleString('es-ES',{style:'currency',currency:'EUR'});
+function quien(){if(!JEFES)return who;let n=localStorage.getItem('rev_jefe');if(!n){n=(prompt('¿Tu nombre? (queda registrado quién carga o elige cada presupuesto)')||'').trim()||'Dirección';localStorage.setItem('rev_jefe',n)}return n}
 function vPresu(){
-  const by=presuData(),names=Object.keys(by).sort();
-  if(!names.length)return`<div class="card muted">Todavía no hay nada para reparar, cambiar o reponer.</div>`;
-  const cell=arr=>arr.length?`<b class="mono">${arr.length}</b><div class="chips" style="margin-top:4px">${arr.map(p=>`<span class="chip" title="${h(p.nota||'')}" onclick="openApt('${p.hab}')">${p.hab}</span>`).join('')}</div>`:'<span class="muted">—</span>';
-  const tot=e=>names.reduce((s,n)=>s+by[n][e].length,0);
-  return`<div class="card"><div class="flex"><h3 style="margin:0">Qué hay que presupuestar</h3><span class="sp"></span>
+  const P=pendientes();
+  const cats=S.items.filter(i=>P.some(p=>p.item===i.id)||S.presus.some(q=>q.item===i.id));
+  const tot=e=>P.filter(p=>p.estado===e).length;
+  const elegidos=S.presus.filter(q=>q.estado==='elegido');
+  let html=`<div class="calhead"><h3 style="margin:0">Presupuestos por categoría</h3>
+    <span class="badge b-reparar">Reparar ${tot('reparar')}</span><span class="badge b-cambiar">Cambiar ${tot('cambiar')}</span><span class="badge b-reponer">Reponer ${tot('reponer')}</span>
+    <span class="muted">· ${S.presus.length} presupuesto(s) cargado(s) · ${elegidos.length} elegido(s)${elegidos.length?' por '+eur(elegidos.reduce((s,q)=>s+(+q.importe||0),0)):''}</span><span class="sp"></span>
     <button class="btn sm" onclick="copiarResumen()">Copiar resumen</button><button class="btn sm" onclick="csv()">Descargar Excel (CSV)</button></div>
-    <p class="muted">Cuenta solo lo que sigue pendiente. Tocá un número de piso para abrirlo.</p>
-    <div style="overflow-x:auto"><table><tr><th>Elemento</th><th>Reparar</th><th>Cambiar</th><th>Reponer</th><th>Total</th></tr>
-    ${names.map(n=>{const b=by[n];return`<tr><td><b>${h(n)}</b></td><td>${cell(b.reparar)}</td><td>${cell(b.cambiar)}</td><td>${cell(b.reponer)}</td><td class="mono"><b>${b.reparar.length+b.cambiar.length+b.reponer.length}</b></td></tr>`}).join('')}
-    <tr><td><b>Total</b></td><td class="mono"><b>${tot('reparar')}</b></td><td class="mono"><b>${tot('cambiar')}</b></td><td class="mono"><b>${tot('reponer')}</b></td><td class="mono"><b>${tot('reparar')+tot('cambiar')+tot('reponer')}</b></td></tr></table></div></div>
-    <div class="card"><h3>Seguimiento de presupuestos</h3>${SEG.map(([k,v])=>{const n=pendientes().filter(p=>p.seguimiento===k).length;return`<span class="badge b-${k}" style="margin-right:6px">${v}: ${n}</span>`}).join('')}</div>`;
+    <p class="muted" style="margin-top:-4px">Cada tarjeta es una categoría de lo revisado: qué hay que hacer, en qué pisos, y los presupuestos para elegir. Al cargar un presupuesto los pendientes pasan a "Presupuesto pedido"; al elegir uno, a "Aprobado".</p>`;
+  if(!cats.length)return html+'<div class="card muted">Todavía no hay nada para presupuestar.</div>';
+  html+='<div class="calgrid" style="grid-template-columns:repeat(auto-fit,minmax(440px,1fr))">'+cats.map(it=>{
+    const ps=P.filter(p=>p.item===it.id);const qs=S.presus.filter(q=>q.item===it.id);
+    const vivos=qs.filter(q=>q.estado!=='descartado'&&q.importe!=null&&q.importe!=='');const min=vivos.length>1?Math.min(...vivos.map(q=>+q.importe)):null;
+    const el=qs.find(q=>q.estado==='elegido');
+    const chips=ACC.map(e=>{const l=ps.filter(p=>p.estado===e);return l.length?`<div style="margin-top:6px"><span class="badge b-${e}">${lab(e)} ${l.length}</span> <span class="chips" style="display:inline-flex">${l.map(p=>`<span class="chip" title="${h(p.nota||'')}" onclick="openApt('${p.hab}')">${p.hab}</span>`).join('')}</span></div>`:''}).join('');
+    const notas=ps.filter(p=>p.nota).map(p=>`<b>${p.hab}</b>: ${h(p.nota)}`).join(' · ');
+    const filas=qs.map(q=>`<div class="item" style="${q.estado==='elegido'?'border:2px solid var(--bien);background:var(--bienb)':q.estado==='descartado'?'opacity:.5':''}">
+      <div class="top"><span class="nm">${h(q.proveedor)}</span><span class="mono" style="font-weight:600;font-size:16px">${eur(q.importe)}</span></div>
+      <div class="meta">${q.estado==='elegido'?`<span class="badge b-bien">✓ Elegido${q.elegido_por?' por '+h(q.elegido_por):''}</span> `:q.estado==='descartado'?'<span class="badge b-none">Descartado</span> ':''}${min!=null&&+q.importe===min&&q.estado!=='descartado'?'<span class="badge b-presupuesto">Más barato</span> ':''}${q.archivo_path?`<a href="${presuURL(q.archivo_path)}" target="_blank">📄 ${h(q.archivo_nombre||'Ver presupuesto')}</a> · `:''}${h(q.autor||'')} · ${fd(q.created_at)}</div>
+      ${q.nota?`<div class="meta" style="color:var(--ink)">${h(q.nota)}</div>`:''}
+      <div class="flex" style="margin-top:6px">${q.estado!=='elegido'?`<button class="btn sm pri" onclick="elegirPresu('${q.id}')">✓ Elegir este</button>`:`<button class="btn sm" onclick="estadoPresu('${q.id}','recibido')">Quitar elección</button>`}
+        ${q.estado==='descartado'?`<button class="btn sm" onclick="estadoPresu('${q.id}','recibido')">Reactivar</button>`:q.estado!=='elegido'?`<button class="btn sm" onclick="estadoPresu('${q.id}','descartado')">Descartar</button>`:''}
+        <span class="sp"></span><button class="btn sm" style="color:#c33" title="Borrar" onclick="delPresu('${q.id}')">🗑</button></div></div>`).join('');
+    const form=S.presuForm===it.id?`<div class="item" style="border-style:dashed">
+      <div class="flex"><input type="text" id="pf_prov" placeholder="Proveedor / empresa" style="flex:2;min-width:160px"><input type="text" id="pf_imp" inputmode="decimal" placeholder="Importe € (IVA incl.)" style="flex:1;min-width:120px"></div>
+      <input type="text" id="pf_nota" class="note" placeholder="Nota: qué incluye, plazos, garantía…">
+      <div class="flex" style="margin-top:6px"><label class="btn sm">📎 Adjuntar PDF o foto<input type="file" id="pf_file" accept="application/pdf,image/*" style="display:none" onchange="document.getElementById('pf_fn').textContent=this.files[0]?this.files[0].name:''"></label><span id="pf_fn" class="muted"></span><span class="sp"></span>
+      <button class="btn sm" onclick="S.presuForm=null;render()">Cancelar</button><button class="btn sm pri" id="pf_ok" onclick="addPresu('${it.id}')">Guardar</button></div></div>`
+      :`<button class="btn sm" style="margin-top:4px" onclick="S.presuForm='${it.id}';render();setTimeout(()=>document.getElementById('pf_prov')?.focus(),50)">+ Agregar presupuesto</button>`;
+    return`<div class="card" style="margin-bottom:0;${el?'border-color:var(--bien)':''}"><div class="flex"><h3 style="margin:0">${h(it.nombre||it.id)}</h3><span class="sp"></span>${el?`<span class="badge b-bien">Elegido: ${h(el.proveedor)} ${eur(el.importe)}</span>`:qs.length?`<span class="badge b-presupuesto">${qs.length} presupuesto(s)</span>`:'<span class="badge b-none">Sin presupuestos</span>'}</div>
+      ${chips||'<div class="muted" style="margin-top:6px">Sin pendientes abiertos.</div>'}${notas?`<div class="meta" style="margin-top:6px">${notas}</div>`:''}
+      <div style="margin-top:10px">${filas}${form}</div></div>`}).join('')+'</div>';
+  return html;
+}
+const presuURL=path=>`${SB_URL}/storage/v1/object/public/revision-presupuestos/${path.split('/').map(encodeURIComponent).join('/')}`;
+async function marcarSeg(item,de,a){
+  const ids=pendientes().filter(p=>p.item===item&&de.includes(p.seguimiento)).map(p=>p.id);if(!ids.length)return;
+  try{await api(`rev_registros?id=in.(${ids.join(',')})`,{method:'PATCH',body:JSON.stringify({seguimiento:a,updated_at:new Date().toISOString()})});S.regs.forEach(r=>{if(ids.includes(r.id))r.seguimiento=a})}catch(e){}
+}
+async function addPresu(item){
+  const prov=document.getElementById('pf_prov').value.trim();if(!prov)return toast('Poné el proveedor');
+  const impTxt=document.getElementById('pf_imp').value.trim().replace(/[€\s]/g,'').replace(/\.(?=\d{3}(\D|$))/g,'').replace(',','.');
+  const importe=impTxt?Number(impTxt):null;if(impTxt&&isNaN(importe))return toast('El importe no es un número');
+  const nota=document.getElementById('pf_nota').value.trim();const file=document.getElementById('pf_file').files[0];
+  const btn=document.getElementById('pf_ok');btn.disabled=true;btn.textContent='Guardando…';
+  try{
+    let archivo_path=null,archivo_nombre=null;
+    if(file){const c=sbClient();if(!c)throw new Error('sin módulo');
+      let blob=file,ext=(file.name.split('.').pop()||'pdf').toLowerCase(),ct=file.type||'application/pdf';
+      if(file.type.startsWith('image/')){blob=await comprimir(file,2200,.8);ext='jpg';ct='image/jpeg'}
+      archivo_path=`${item}/${Date.now()}-${Math.random().toString(36).slice(2,7)}.${ext}`;archivo_nombre=file.name;
+      const {error}=await c.storage.from('revision-presupuestos').upload(archivo_path,blob,{contentType:ct});if(error)throw error}
+    const [r]=await api('rev_presupuestos',{method:'POST',body:JSON.stringify({item,proveedor:prov,importe,nota:nota||null,archivo_path,archivo_nombre,autor:quien()})});
+    S.presus.push(r);await marcarSeg(item,['detectado'],'presupuesto');S.presuForm=null;toast('Presupuesto guardado');render();
+  }catch(e){console.error(e);toast('No se pudo guardar. Revisá el archivo o la conexión.');btn.disabled=false;btn.textContent='Guardar'}
+}
+async function elegirPresu(id){
+  const q=S.presus.find(x=>x.id===id);if(!q||!confirm(`¿Elegir el presupuesto de ${q.proveedor}${q.importe!=null?' ('+eur(q.importe)+')':''}?`))return;
+  try{const otros=S.presus.filter(x=>x.item===q.item&&x.id!==id&&x.estado==='elegido');
+    for(const o of otros){await api('rev_presupuestos?id=eq.'+o.id,{method:'PATCH',body:JSON.stringify({estado:'recibido',updated_at:new Date().toISOString()})});o.estado='recibido'}
+    const por=quien();await api('rev_presupuestos?id=eq.'+id,{method:'PATCH',body:JSON.stringify({estado:'elegido',elegido_por:por,updated_at:new Date().toISOString()})});q.estado='elegido';q.elegido_por=por;
+    await marcarSeg(q.item,['detectado','presupuesto'],'aprobado');toast('Presupuesto elegido');render()}catch(e){toast('No se pudo guardar')}
+}
+async function estadoPresu(id,estado){
+  const q=S.presus.find(x=>x.id===id);if(!q)return;
+  try{await api('rev_presupuestos?id=eq.'+id,{method:'PATCH',body:JSON.stringify({estado,updated_at:new Date().toISOString()})});const era=q.estado;q.estado=estado;
+    if(era==='elegido'&&!S.presus.some(x=>x.item===q.item&&x.estado==='elegido'))await marcarSeg(q.item,['aprobado'],'presupuesto');
+    toast('Actualizado');render()}catch(e){toast('No se pudo guardar')}
+}
+async function delPresu(id){
+  const q=S.presus.find(x=>x.id===id);if(!q||!confirm(`¿Borrar el presupuesto de ${q.proveedor}?`))return;
+  try{if(q.archivo_path){const c=sbClient();if(c)await c.storage.from('revision-presupuestos').remove([q.archivo_path])}
+    await api('rev_presupuestos?id=eq.'+id,{method:'DELETE'});S.presus=S.presus.filter(x=>x.id!==id);toast('Borrado');render()}catch(e){toast('No se pudo borrar')}
 }
 function copiarResumen(){
   const by=presuData();let t=`ART Apartments — necesidades detectadas (${fd(new Date().toISOString())})\n`;
