@@ -77,6 +77,17 @@ h3{font-size:16px;margin:0 0 10px}
 .catitems{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:6px;align-items:start}.catitems .item{margin-bottom:0}
 .ctl td,.ctl th{padding:5px 4px;font-size:12px}.ctl th.ap{text-align:center;font-family:'IBM Plex Mono',monospace;color:var(--ink)}
 .calhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+
+.hmt{border-collapse:separate;border-spacing:3px;width:100%}
+.hmt td,.hmt th{padding:0;border:0}
+.hmt th.ap{font:500 11px 'IBM Plex Mono';color:var(--mut);text-align:center;padding-bottom:2px}
+.hm-lab{position:sticky;left:0;background:#fff;min-width:190px;padding-right:8px!important;text-align:left;font-size:13px}
+.hm-grp{font-weight:600;font-size:13px;padding:10px 0 2px!important}
+.hm{height:30px;min-width:40px;border-radius:6px;display:flex;align-items:center;justify-content:center;font:500 11px 'IBM Plex Mono'}
+.hm-0{background:#f1efe9}
+.hm-1{background:#2f9e5b;color:#fff}.hm-2{background:#9fd8b4;color:#14532d}.hm-3{background:#f5d08a;color:#6b4508}.hm-4{background:#f0a3a3;color:#7a1f1f}
+.hm-txt{background:#e2ecfb;color:#1e4f91}
+.hm-leg span{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--mut)}.hm-leg i.hm{height:14px;min-width:22px;display:inline-block}
 #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 16px;border-radius:10px;font-size:14px;opacity:0;transition:.25s;z-index:50;pointer-events:none}
 #toast.show{opacity:1}
 #gate{position:fixed;inset:0;background:var(--ink);display:flex;align-items:center;justify-content:center;z-index:100}
@@ -115,7 +126,7 @@ const ESTADOS=[['bien','Bien'],['regular','Regular'],['reparar','Reparar'],['cam
 const ACC=['reparar','cambiar','reponer'];
 const SEG=[['detectado','Detectado'],['presupuesto','Presupuesto pedido'],['aprobado','Aprobado']];
 const RANK={none:0,bien:1,regular:2,reparar:3,reponer:4,cambiar:4};
-let S={items:[],regs:[],inc:[],mapa:{},pdefs:[],pest:{},calM:null,tab:'edificio',open:null,filt:'todos'};
+let S={ocultas:{},verOcultas:false,items:[],regs:[],inc:[],mapa:{},pdefs:[],pest:{},calM:null,tab:'edificio',open:null,filt:'todos'};
 const USERS=['Sheila','Ayelen'];
 let who=localStorage.getItem('rev_who');if(!USERS.includes(who))who='Sheila';
 
@@ -132,13 +143,15 @@ async function api(path,opt={}){
 }
 async function load(){
   try{
-    const [items,regs,inc,mapa,per]=await Promise.all([
+    const [items,regs,inc,mapa,per,ocu]=await Promise.all([
       api('rev_items?select=*&order=orden.asc'),
       api('rev_registros?select=*&order=created_at.asc&limit=10000'),
       api('limp_kv?select=v&k=eq.art-incidencias-log').catch(()=>[]),
       api('mapa_datos?select=*').catch(()=>[]),
-      api('limp_kv?select=k,v&k=in.(art-period-defs,art-period-estado)').catch(()=>[])
+      api('limp_kv?select=k,v&k=in.(art-period-defs,art-period-estado)').catch(()=>[]),
+      api('rev_inc_ocultas?select=*').catch(()=>[])
     ]);
+    S.ocultas={};for(const o of ocu)S.ocultas[o.id]=o;
     for(const r of per){if(r.k==='art-period-defs')S.pdefs=r.v||[];if(r.k==='art-period-estado')S.pest=r.v||{}}
     S.mapa={};for(const r of mapa)S.mapa[r.hab]=r;
     S.items=items;S.regs=regs;
@@ -201,7 +214,7 @@ function openApt(hab,keep){
     return`<div class="item"><div class="top"><span class="nm">${h(it.nombre)}</span>${e?`<span class="badge b-${e}">${lab(e)}</span>`:'<span class="badge b-none">Sin revisar</span>'}</div>
       ${r?`<div class="meta">${fd(r.created_at)} · ${h(r.autor||'')}${r.nota?' · '+h(r.nota):''}${ACC.includes(e)?` · <span class="badge b-${r.seguimiento}">${seglab(r.seguimiento)}</span>`:''}</div>`:''}${btns}</div>`}).join('');
   const ev=[...S.regs.filter(r=>r.hab===hab).map(r=>({d:r.created_at,t:r.tipo==='resuelto'?`✅ <b>${h(nom(r.item))}</b> resuelto${r.nota?' — '+h(r.nota):''}`:`<b>${h(nom(r.item))}</b>: <span class="badge b-${r.estado}">${lab(r.estado)}</span>${r.nota?' — '+h(r.nota):''}`,w:r.autor})),
-    ...S.inc.filter(x=>String(x.hab).trim()===hab).map(x=>({d:x.fecha,t:'🔧 Incidencia: '+h(x.desc)}))].sort((a,b)=>String(b.d).localeCompare(String(a.d)));
+    ...S.inc.filter(x=>String(x.hab).trim()===hab&&!S.ocultas[x.id]).map(x=>({d:x.fecha,t:'🔧 Incidencia: '+h(x.desc)}))].sort((a,b)=>String(b.d).localeCompare(String(a.d)));
   document.getElementById('ov').innerHTML=`<div class="overlay" onclick="if(event.target===this)closeApt()"><div class="panel">
     <div class="flex"><h2>${hab}</h2><span class="muted">${tipo(hab)} · ${inf.rev}/${inf.total} revisados${inf.last?' · última '+fd(inf.last):''}</span><span class="sp"></span><button class="btn" onclick="closeApt()">Cerrar</button></div>
     ${datosPiso(hab)}
@@ -286,7 +299,7 @@ function vPend(){
 
 function vHist(){
   const ev=[...S.regs.filter(r=>r.tipo==='resuelto'||r.estado!=='bien').map(r=>({d:r.created_at,hab:r.hab,inc:false,t:r.tipo==='resuelto'?`✅ ${h(nom(r.item))} resuelto${r.nota?' — '+h(r.nota):''}`:`${h(nom(r.item))}: <span class="badge b-${r.estado}">${lab(r.estado)}</span>${r.nota?' — '+h(r.nota):''}`,w:r.autor})),
-    ...S.inc.map(x=>({d:x.fecha,hab:String(x.hab).trim(),inc:true,t:'🔧 '+h(x.desc)}))];
+    ...S.inc.filter(x=>S.verOcultas||!S.ocultas[x.id]).map(x=>({d:x.fecha,hab:String(x.hab).trim(),inc:true,id:x.id,oc:!!S.ocultas[x.id],t:'🔧 '+h(x.desc)}))];
   const q=(S.hq||'').toLowerCase();
   const by={};for(const e of ev){if(q&&!e.t.toLowerCase().includes(q))continue;(by[e.hab]??=[]).push(e)}
   const pisos=APTS.slice().reverse().map(f=>f.filter(a=>by[a]));
@@ -294,7 +307,7 @@ function vHist(){
   let out=`<div class="card"><div class="flex"><h3 style="margin:0">Historial por piso</h3><span class="sp"></span>
     <input type="text" id="hq" placeholder="Buscar (ej. maneta, silicona…)" value="${h(S.hq||'')}" oninput="S.hq=this.value;clearTimeout(window._hq);window._hq=setTimeout(()=>{render();const i=document.getElementById('hq');i.focus();i.setSelectionRange(i.value.length,i.value.length)},300)">
     <button class="btn sm" onclick="document.querySelectorAll('details.hp').forEach(d=>d.open=true)">Abrir todos</button>
-    <button class="btn sm" onclick="document.querySelectorAll('details.hp').forEach(d=>d.open=false)">Cerrar todos</button></div>
+    <button class="btn sm" onclick="document.querySelectorAll('details.hp').forEach(d=>d.open=false)">Cerrar todos</button>${!JEFES&&Object.keys(S.ocultas).length?`<button class="btn sm ${S.verOcultas?'pri':''}" onclick="S.verOcultas=!S.verOcultas;render()">Ocultas (${Object.keys(S.ocultas).length})</button>`:''}</div>
     <p class="muted">Incidencias de mantenimiento, cosas detectadas en las revisiones y lo que se resolvió. ${total} registros.</p></div>`;
   pisos.forEach((f,i)=>{if(!f.length)return;out+=`<div class="card"><h3>Planta ${i+1}</h3>`+f.map(a=>{
     const L=by[a].sort((x,y)=>String(y.d).localeCompare(String(x.d)));const ni=L.filter(e=>e.inc).length,nr=L.length-ni;
@@ -302,7 +315,7 @@ function vHist(){
       <span class="mono" style="font-weight:600;font-size:16px;min-width:40px">${a}</span>
       ${ni?`<span class="badge b-reparar">${ni} incidencia${ni>1?'s':''}</span>`:''}${nr?`<span class="badge b-none">${nr} de revisión</span>`:''}
       <span class="muted">última ${fd(L[0].d)}</span><span class="sp"></span><span class="chip" onclick="event.preventDefault();openApt('${a}')">ficha</span></summary>
-      <div class="tl" style="margin-top:8px">${L.map(e=>`<div class="ev"><div class="d">${fd(e.d)}${e.w?' · '+h(e.w):''}</div>${e.t}</div>`).join('')}</div></details>`}).join('')+'</div>'});
+      <div class="tl" style="margin-top:8px">${L.map(e=>`<div class="ev" style="${e.oc?'opacity:.45;text-decoration:line-through':''}"><div class="d">${fd(e.d)}${e.w?' · '+h(e.w):''}${e.inc&&!JEFES?(e.oc?` · <a href="#" onclick="mostrarInc('${e.id}');return false" style="text-decoration:none">↺ volver a mostrar</a>`:` · <a href="#" onclick="ocultarInc('${e.id}');return false" style="color:#c33;text-decoration:none">🗑 no es incidencia</a>`):''}</div>${e.t}</div>`).join('')}</div></details>`}).join('')+'</div>'});
   return total?out:out+'<div class="card muted">Sin movimientos.</div>';
 }
 
@@ -377,14 +390,30 @@ function vCal(){
   html+='</div>'+vControl()+'</div>';
   return html;
 }
+function edadClase(d){
+  if(!d)return'hm-0';if(!isISO(d))return'hm-txt';
+  const dias=(Date.now()-new Date(d))/864e5;
+  return dias<=31?'hm-1':dias<=92?'hm-2':dias<=183?'hm-3':'hm-4';
+}
+function filaControl(t){
+  const est=S.pest[t.id]||{};const ap=aplicaA(t);const n=ap.filter(a=>isISO(est[a])).length;
+  return`<tr><td class="hm-lab"><div style="font-weight:500">${h(t.label)}</div><div class="muted" style="font-size:11px">${n}/${ap.length} con fecha</div></td>${ALL_APTS.map(a=>{const d=est[a];
+    return`<td><div class="hm ${edadClase(d)}" title="${a} · ${d?h(showD(d)):'sin registrar'}">${!d?'':isISO(d)?`${d.slice(8,10)}/${d.slice(5,7)}`:h(String(d).slice(0,4))}</div></td>`}).join('')}</tr>`;
+}
 function vControl(){
   const ts=S.pdefs.filter(t=>t.scope==='apto');
   if(!ts.length)return'';
-  const anio=new Date().getFullYear();
-  const cell=d=>!d?'<span style="color:#d0cabd">·</span>':isISO(d)?`<span title="${showD(d)}" style="color:${+d.slice(0,4)===anio?'#128a4a':'#9a8f78'};font-weight:600">${d.slice(8,10)}/${d.slice(5,7)}</span>`:`<span style="color:#2c5db0;font-weight:600">${h(d)}</span>`;
-  return`<div class="card" style="margin-top:12px"><div class="flex"><h3 style="margin:0">Control por apartamento — última vez que se hizo</h3><span class="muted">Verde = este año · gris = años anteriores · azul = anotación ("NO" = no aplica). Pasá el mouse para ver el año.</span><span class="sp"></span><button class="btn sm" onclick="xlsControl()">⬇ Descargar Excel</button></div>
-  <div style="overflow-x:auto;margin-top:8px"><table class="ctl"><tr><th style="position:sticky;left:0;background:#fff;min-width:170px">Tarea</th>${ALL_APTS.map(a=>`<th class="ap">${a}</th>`).join('')}</tr>
-  ${ts.map(t=>`<tr><td style="position:sticky;left:0;background:#fff;white-space:nowrap"><b style="font-weight:500">${h(t.label)}</b> <span class="muted" style="font-size:11px">${t.cat==='limpieza'?'fondo':'mant.'}${t.inactiva?' · inactiva':''}</span></td>${ALL_APTS.map(a=>`<td style="text-align:center;white-space:nowrap">${cell((S.pest[t.id]||{})[a])}</td>`).join('')}</tr>`).join('')}</table></div></div>`;
+  const head=`<tr><th class="hm-lab"></th>${ALL_APTS.map((a,i)=>`<th class="ap" style="${i%7===0&&i?'border-left:2px solid var(--line)':''}">${a}</th>`).join('')}</tr>`;
+  const grupo=(titulo,col,lst)=>lst.length?`<tr><td colspan="29" class="hm-grp" style="color:${col}">${titulo}</td></tr>`+lst.map(filaControl).join(''):'';
+  const act=ts.filter(t=>!t.inactiva),ina=ts.filter(t=>t.inactiva);
+  return`<div class="card" style="margin-top:12px"><div class="flex"><h3 style="margin:0">Control por apartamento — última vez que se hizo</h3><span class="sp"></span><button class="btn sm" onclick="xlsControl()">⬇ Descargar Excel</button></div>
+  <div class="flex hm-leg" style="margin:8px 0 4px"><span><i class="hm hm-1"></i>último mes</span><span><i class="hm hm-2"></i>1–3 meses</span><span><i class="hm hm-3"></i>3–6 meses</span><span><i class="hm hm-4"></i>más de 6 meses</span><span><i class="hm hm-0"></i>sin registrar</span><span><i class="hm hm-txt"></i>anotación (ej. NO)</span></div>
+  <div style="overflow-x:auto"><table class="hmt">${head}
+   ${grupo('Mantenimiento','#2c5db0',act.filter(t=>t.cat!=='limpieza'))}
+   ${grupo('Limpiezas a fondo','#128a4a',act.filter(t=>t.cat==='limpieza'))}
+  </table></div>
+  ${ina.length?`<details style="margin-top:10px"><summary style="cursor:pointer" class="muted">⏸ Tareas inactivas — historial (${ina.length})</summary><div style="overflow-x:auto;margin-top:6px"><table class="hmt" style="opacity:.85">${head}${ina.map(filaControl).join('')}</table></div></details>`:''}
+  </div>`;
 }
 function xlsControl(){
   const ts=S.pdefs.filter(t=>t.scope==='apto');
@@ -395,6 +424,16 @@ function xlsControl(){
   XLSX.writeFile(wb,`ART_control_apartamentos_${new Date().toISOString().slice(0,10)}.xlsx`);
 }
 
+async function ocultarInc(id){
+  const x=S.inc.find(i=>i.id===id);if(!x||!confirm(`¿Sacar del historial?\n\n${x.hab} · ${x.desc}\n\nNo se borra de Recepción/Mantenimiento: solo deja de verse acá. Se puede volver a mostrar.`))return;
+  const open=[...document.querySelectorAll('details.hp[open] summary .mono')].map(e=>e.textContent);
+  try{const [r]=await api('rev_inc_ocultas',{method:'POST',body:JSON.stringify({id,hab:String(x.hab).trim(),descr:x.desc,autor:who})});S.ocultas[id]=r;toast('Sacada del historial');render();reabrir(open)}catch(e){toast('No se pudo guardar')}
+}
+async function mostrarInc(id){
+  const open=[...document.querySelectorAll('details.hp[open] summary .mono')].map(e=>e.textContent);
+  try{await api('rev_inc_ocultas?id=eq.'+encodeURIComponent(id),{method:'DELETE'});delete S.ocultas[id];toast('Vuelve a mostrarse');render();reabrir(open)}catch(e){toast('No se pudo guardar')}
+}
+function reabrir(habs){document.querySelectorAll('details.hp').forEach(d=>{const n=d.querySelector('summary .mono');if(n&&habs.includes(n.textContent))d.open=true})}
 function vAjustes(){
   const link=location.origin+location.pathname+'?jefes';
   return`<div class="card"><h3>Quién revisa</h3><div class="flex"><select onchange="who=this.value;localStorage.setItem('rev_who',who);tabs()">${USERS.map(n=>`<option ${who===n?'selected':''}>${n}</option>`).join('')}</select></div></div>
