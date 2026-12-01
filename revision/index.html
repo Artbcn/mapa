@@ -156,8 +156,10 @@ async function load(){
     S.mapa={};for(const r of mapa)S.mapa[r.hab]=r;
     S.items=items;S.regs=regs;
     S.inc=((inc[0]&&inc[0].v)||[]).filter(x=>/^[1-4]0[1-7]$/.test(String(x.hab||'').trim()));
+    const firma=JSON.stringify([items,regs,inc,mapa,per,ocu]);
+    const cambio=firma!==S.firma;S.firma=firma;
     document.getElementById('sync').textContent='✓ '+new Date().toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
-    render();
+    if(cambio)render();
   }catch(e){document.getElementById('sync').textContent='⚠ sin conexión';console.error(e)}
 }
 
@@ -183,7 +185,9 @@ function tabs(){
 function render(){
   tabs();
   const m=document.getElementById('main');
+  const abiertos=[...m.querySelectorAll('details[open][data-k]')].map(d=>d.dataset.k);
   m.innerHTML=({edificio:vEdificio,calendario:vCal,presupuestos:vPresu,pendientes:vPend,historial:vHist,ajustes:vAjustes}[S.tab]||vEdificio)();
+  m.querySelectorAll('details[data-k]').forEach(d=>{if(abiertos.includes(d.dataset.k))d.open=true});
   if(S.open)openApt(S.open,true);
 }
 
@@ -311,7 +315,7 @@ function vHist(){
     <p class="muted">Incidencias de mantenimiento, cosas detectadas en las revisiones y lo que se resolvió. ${total} registros.</p></div>`;
   pisos.forEach((f,i)=>{if(!f.length)return;out+=`<div class="card"><h3>Planta ${i+1}</h3>`+f.map(a=>{
     const L=by[a].sort((x,y)=>String(y.d).localeCompare(String(x.d)));const ni=L.filter(e=>e.inc).length,nr=L.length-ni;
-    return`<details class="hp" style="border-top:1px solid var(--line);padding:8px 0" ${q?'open':''}><summary style="cursor:pointer;display:flex;gap:10px;align-items:center">
+    return`<details class="hp" data-k="hp-${a}" style="border-top:1px solid var(--line);padding:8px 0" ${q?'open':''}><summary style="cursor:pointer;display:flex;gap:10px;align-items:center">
       <span class="mono" style="font-weight:600;font-size:16px;min-width:40px">${a}</span>
       ${ni?`<span class="badge b-reparar">${ni} incidencia${ni>1?'s':''}</span>`:''}${nr?`<span class="badge b-none">${nr} de revisión</span>`:''}
       <span class="muted">última ${fd(L[0].d)}</span><span class="sp"></span><span class="chip" onclick="event.preventDefault();openApt('${a}')">ficha</span></summary>
@@ -380,7 +384,7 @@ function vCal(){
       let desglose='';
       if(multi){const porMes={};hechos.forEach(a=>{const k=est[a].slice(0,7);porMes[k]=(porMes[k]||0)+1});
         desglose=`<div class="meta">${Object.keys(porMes).sort().map(k=>`${MESES[+k.slice(5,7)-1]}: <b style="color:var(--ink)">${porMes[k]}</b>`).join(' · ')}</div>`}
-      return`<details class="item"><summary style="cursor:pointer;list-style:none"><div class="top"><span class="nm">${h(t.label)}</span><span class="mono" style="font-weight:600">${hechos.length}/${aplica.length}</span></div>${rango}
+      return`<details class="item" data-k="cal-${t.id}"><summary style="cursor:pointer;list-style:none"><div class="top"><span class="nm">${h(t.label)}</span><span class="mono" style="font-weight:600">${hechos.length}/${aplica.length}</span></div>${rango}
         <div style="height:8px;background:#eee;border-radius:5px;margin-top:8px;overflow:hidden"><div style="height:100%;width:${pct}%;background:${pct===100?'var(--bien)':col}"></div></div>${desglose}</summary>
         <div class="meta" style="margin-top:8px">${falta.length?`<b style="color:var(--ink)">Faltan:</b><div class="chips" style="margin:4px 0 8px">${falta.map(a=>`<span class="chip" title="${est[a]?'Última vez '+showD(est[a]):'Nunca registrado'}">${a}</span>`).join('')}</div>`:'<b style="color:var(--bien)">Todos hechos ✓</b>'}
         ${hechos.length?`<b style="color:var(--ink)">Hechos:</b><div class="chips" style="margin-top:4px">${hechos.map(a=>`<span class="chip" style="background:var(--bienb)" title="${showD(est[a])}">${a}</span>`).join('')}</div>`:''}
@@ -412,7 +416,7 @@ function vControl(){
    ${grupo('Mantenimiento','#2c5db0',act.filter(t=>t.cat!=='limpieza'))}
    ${grupo('Limpiezas a fondo','#128a4a',act.filter(t=>t.cat==='limpieza'))}
   </table></div>
-  ${ina.length?`<details style="margin-top:10px"><summary style="cursor:pointer" class="muted">⏸ Tareas inactivas — historial (${ina.length})</summary><div style="overflow-x:auto;margin-top:6px"><table class="hmt" style="opacity:.85">${head}${ina.map(filaControl).join('')}</table></div></details>`:''}
+  ${ina.length?`<details data-k="inact" style="margin-top:10px"><summary style="cursor:pointer" class="muted">⏸ Tareas inactivas — historial (${ina.length})</summary><div style="overflow-x:auto;margin-top:6px"><table class="hmt" style="opacity:.85">${head}${ina.map(filaControl).join('')}</table></div></details>`:''}
   </div>`;
 }
 function xlsControl(){
@@ -438,13 +442,20 @@ function vAjustes(){
   const link=location.origin+location.pathname+'?jefes';
   return`<div class="card"><h3>Quién revisa</h3><div class="flex"><select onchange="who=this.value;localStorage.setItem('rev_who',who);tabs()">${USERS.map(n=>`<option ${who===n?'selected':''}>${n}</option>`).join('')}</select></div></div>
   <div class="card"><h3>Elementos que se revisan</h3>
-   ${S.items.map(i=>`<div class="flex" style="margin-bottom:6px"><input type="text" value="${h(i.nombre)}" onchange="updItem('${i.id}',{nombre:this.value})" style="flex:1"><label class="muted"><input type="checkbox" ${i.activo?'checked':''} onchange="updItem('${i.id}',{activo:this.checked})"> activo</label></div>`).join('')}
+   ${S.items.map(i=>`<div class="flex" style="margin-bottom:6px"><input type="text" value="${h(i.nombre)}" onchange="updItem('${i.id}',{nombre:this.value})" style="flex:1"><label class="muted"><input type="checkbox" ${i.activo?'checked':''} onchange="updItem('${i.id}',{activo:this.checked})"> activo</label><button class="btn sm" title="Eliminar" onclick="delItem('${i.id}')" style="color:#c33">🗑</button></div>`).join('')}
    <div class="flex" style="margin-top:10px"><input type="text" id="newit" placeholder="Nuevo elemento (ej. Sillas, Cortinas)" style="flex:1"><button class="btn pri" onclick="addItem()">Agregar</button></div>
    <p class="muted">Desactivar un elemento lo saca de la revisión y de los conteos, sin borrar su historial.</p></div>
   <div class="card"><h3>Link para los jefes</h3><p class="muted">Abre la app en modo solo lectura, sin PIN.</p>
    <div class="flex"><input type="text" readonly value="${h(link)}" style="flex:1"><button class="btn" onclick="navigator.clipboard.writeText('${link}');toast('Link copiado')">Copiar</button></div></div>`;
 }
 async function updItem(id,patch){try{await api('rev_items?id=eq.'+id,{method:'PATCH',body:JSON.stringify({...patch,updated_at:new Date().toISOString()})});Object.assign(S.items.find(i=>i.id===id),patch);toast('Guardado');render()}catch(e){toast('No se pudo guardar')}}
+async function delItem(id){
+  const it=S.items.find(i=>i.id===id);if(!it)return;
+  const n=S.regs.filter(r=>r.item===id).length;
+  const msg=n?`"${it.nombre||'(sin nombre)'}" tiene ${n} registro(s) de revisión.\n\nSi lo eliminás deja de aparecer en la revisión, los conteos y los presupuestos. Si solo querés pausarlo, mejor destildá "activo".\n\n¿Eliminar igual?`:`¿Eliminar "${it.nombre||'(sin nombre)'}"?`;
+  if(!confirm(msg))return;
+  try{await api('rev_items?id=eq.'+encodeURIComponent(id),{method:'DELETE'});S.items=S.items.filter(i=>i.id!==id);toast('Eliminado');render()}catch(e){toast('No se pudo eliminar')}
+}
 async function addItem(){
   const n=document.getElementById('newit').value.trim();if(!n)return;
   if(S.items.some(i=>i.nombre.toLowerCase()===n.toLowerCase()))return toast('Ese elemento ya existe');
@@ -460,7 +471,7 @@ function enter(){
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeApt();if(e.key==='Enter'&&document.getElementById('gate').style.display!=='none')enter()});
 if(JEFES)document.getElementById('lnkmapa').remove();
 if(!JEFES&&!sessionStorage.getItem('rev_ok')){document.getElementById('gate').style.display='flex';document.getElementById('who').value=who}else load();
-setInterval(()=>{if(!document.querySelector('.overlay input:focus'))load()},30000);
+setInterval(()=>{const f=document.activeElement;if(!(f&&/INPUT|SELECT|TEXTAREA/.test(f.tagName)))load()},30000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
 </script>
 </body>
