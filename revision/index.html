@@ -201,7 +201,7 @@ function pendientes(){
 }
 
 function tabs(){
-  const t=[['edificio','Edificio'],['calendario','Calendario'],['presupuestos','Presupuestos'],['pendientes','Pendientes'],['historial','Historial']];
+  const t=[['edificio','Edificio'],['fondo','🧹 Limpieza de fondo'],['mantp','🔧 Mantenimiento preventivo'],['presupuestos','Presupuestos'],['pendientes','Pendientes'],['historial','Historial']];
   if(!JEFES)t.push(['ajustes','Ajustes']);
   document.getElementById('tabs').innerHTML=t.map(([k,v])=>`<button class="tab ${S.tab===k?'on':''}" onclick="S.tab='${k}';render()">${v}</button>`).join('');
   document.getElementById('subt').textContent=JEFES?'ART Apartments · vista dirección':'ART Apartments · '+who;
@@ -210,7 +210,7 @@ function render(){
   tabs();
   const m=document.getElementById('main');
   const abiertos=[...m.querySelectorAll('details[open][data-k]')].map(d=>d.dataset.k);
-  m.innerHTML=({edificio:vEdificio,calendario:vCal,presupuestos:vPresu,pendientes:vPend,historial:vHist,ajustes:vAjustes}[S.tab]||vEdificio)();
+  m.innerHTML=({edificio:vEdificio,fondo:()=>vCal('limpieza'),mantp:()=>vCal('mant'),calendario:()=>vCal('mant'),presupuestos:vPresu,pendientes:vPend,historial:vHist,ajustes:vAjustes}[S.tab]||vEdificio)();
   m.querySelectorAll('details[data-k]').forEach(d=>{if(abiertos.includes(d.dataset.k))d.open=true});
   if(S.open)openApt(S.open,true);
 }
@@ -442,7 +442,8 @@ function vHist(){
 }
 
 const MESES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
-const CATS=[['limpieza','Limpiezas a fondo','var(--bien)'],['mantenimiento','Mantenimiento','#2c5db0'],['comunes','Zonas comunes','#7a3fa3']];
+const CATS=[['limpieza','Limpieza de fondo','var(--bien)'],['mantenimiento','Mantenimiento preventivo por apartamento','#2c5db0'],['comunes','Zonas comunes','#7a3fa3']];
+const esCat=(t,area)=>area==='limpieza'?t.cat==='limpieza':t.cat!=='limpieza';
 const isISO=v=>/^\d{4}-\d{2}-\d{2}$/.test(String(v||''));
 const showD=v=>{const m=String(v||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);return m?`${m[3]}/${m[2]}/${m[1]}`:String(v||'')};
 function tocaEnMes(t,y,m){
@@ -483,10 +484,10 @@ function periodo(t,y,m,depth=0){
   else{const est=S.pest[t.id]||{};if(aplicaA(t).every(a=>hechoDesde(est[a],prev.st,py,pm)))return null}
   return{st:prev.st,fin:prev.fin,carried:true};
 }
-function vCal(){
+function vCal(area){
   const now=new Date();const y=now.getFullYear();const m=S.calM||now.getMonth()+1;
-  const tareas=S.pdefs.filter(t=>!t.inactiva).map(t=>({t,per:periodo(t,y,m)})).filter(x=>x.per);
-  let html=`<div class="cal"><div class="calhead"><h3 style="margin:0">Tareas programadas</h3>
+  const tareas=S.pdefs.filter(t=>!t.inactiva&&esCat(t,area)).map(t=>({t,per:periodo(t,y,m)})).filter(x=>x.per);
+  let html=`<div class="cal"><div class="calhead"><h3 style="margin:0">${area==='limpieza'?'🧹 Limpieza de fondo <span class="muted" style="font-weight:400">· la hace Limpieza</span>':'🔧 Mantenimiento preventivo <span class="muted" style="font-weight:400">· lo hace Diego</span>'}</h3>
     <button class="btn sm" onclick="S.calM=${m===1?12:m-1};render()">◀</button><b style="min-width:120px;text-align:center">${MESES[m-1]} ${y}</b><button class="btn sm" onclick="S.calM=${m===12?1:m+1};render()">▶</button>
     <span class="muted" style="flex:1;min-width:240px">Meses seguidos, rangos de fechas y tareas sin terminar cuentan como un solo período. Tocá una tarea para ver qué pisos faltan.</span></div><div class="calgrid">`;
   if(!S.pdefs.length)return html+'<div class="card muted">No se pudo leer el calendario.</div></div></div>';
@@ -509,7 +510,7 @@ function vCal(){
         ${ALL_APTS.length-aplica.length?`<div style="margin-top:6px">No aplica: ${ALL_APTS.filter(a=>!aplica.includes(a)).map(a=>`${a} (${h(est[a])})`).join(', ')}</div>`:''}</div></details>`}).join('')+'</div></div>';
   }
   if(!tareas.length)html+='<div class="card muted">No hay tareas programadas este mes.</div>';
-  html+='</div>'+vControl()+'</div>';
+  html+='</div>'+vControl(area)+'</div>';
   return html;
 }
 function edadClase(d){
@@ -522,29 +523,21 @@ function filaControl(t){
   return`<tr><td class="hm-lab"><div style="font-weight:500">${h(t.label)}</div><div class="muted" style="font-size:11px">${n}/${ap.length} con fecha${t.inactiva?' · <span style="color:#9a8f78">⏸ inactiva</span>':''}</div></td>${ALL_APTS.map(a=>{const d=est[a];
     const pi=pinf(t.id,a);return`<td><div class="hm ${edadClase(d)}" style="${pi?'outline:2px dashed #14532d;outline-offset:-3px':''}" title="${a} · ${d?h(showD(d)):'sin registrar'}${pi?' · '+h(pi.src)+' — falta pasar a Recepción':''}">${!d?'':isISO(d)?`${d.slice(8,10)}/${d.slice(5,7)}`:h(String(d).slice(0,4))}</div></td>`}).join('')}</tr>`;
 }
-function vControl(){
-  const ts=S.pdefs.filter(t=>t.scope==='apto');
+function vControl(area){
+  const ts=S.pdefs.filter(t=>t.scope==='apto'&&esCat(t,area)).sort((a,b)=>(a.inactiva?1:0)-(b.inactiva?1:0));
   if(!ts.length)return'';
   const head=`<tr><th class="hm-lab"></th>${ALL_APTS.map((a,i)=>`<th class="ap" style="${i%7===0&&i?'border-left:2px solid var(--line)':''}">${a}</th>`).join('')}</tr>`;
-  const grupo=(titulo,col,lst)=>lst.length?`<tr><td colspan="29" class="hm-grp" style="color:${col}">${titulo}</td></tr>`+lst.map(filaControl).join(''):'';
-  const mant=ts.filter(t=>t.cat!=='limpieza').sort((a,b)=>(a.inactiva?1:0)-(b.inactiva?1:0));
-  const act=ts.filter(t=>t.cat==='limpieza'&&!t.inactiva),ina=ts.filter(t=>t.cat==='limpieza'&&t.inactiva);
-  return`<div class="card" style="margin-top:12px"><div class="flex"><h3 style="margin:0">Control por apartamento — última vez que se hizo</h3><span class="sp"></span><button class="btn sm" onclick="xlsControl()">⬇ Descargar Excel</button></div>
-  <div class="flex hm-leg" style="margin:8px 0 4px"><span><i class="hm hm-1"></i>último mes</span><span><i class="hm hm-2"></i>1–3 meses</span><span><i class="hm hm-3"></i>3–6 meses</span><span><i class="hm hm-4"></i>más de 6 meses</span><span><i class="hm hm-0"></i>sin registrar</span><span><i class="hm hm-txt"></i>anotación (ej. NO)</span><span><i class="hm hm-1" style="outline:2px dashed #14532d;outline-offset:-3px"></i>marcado en Limpieza / por Diego, falta pasar a Recepción</span></div>
-  <div style="overflow-x:auto"><table class="hmt">${head}
-   ${grupo('Mantenimiento','#2c5db0',mant)}
-   ${grupo('Limpiezas a fondo','#128a4a',act)}
-  </table></div>
-  ${ina.length?`<details data-k="inact" style="margin-top:10px"><summary style="cursor:pointer" class="muted">⏸ Limpiezas a fondo inactivas — historial (${ina.length})</summary><div style="overflow-x:auto;margin-top:6px"><table class="hmt" style="opacity:.85">${head}${ina.map(filaControl).join('')}</table></div></details>`:''}
-  </div>`;
+  return`<div class="card" style="margin-top:12px"><div class="flex"><h3 style="margin:0">Control por apartamento — última vez que se hizo</h3><span class="muted">${area==='limpieza'?'Datos de Recepción + lo que marca Limpieza':'Datos de Recepción + lo que marca Diego'}</span><span class="sp"></span><button class="btn sm" onclick="xlsControl('${area}')">⬇ Descargar Excel</button></div>
+  <div class="flex hm-leg" style="margin:8px 0 4px"><span><i class="hm hm-1"></i>último mes</span><span><i class="hm hm-2"></i>1–3 meses</span><span><i class="hm hm-3"></i>3–6 meses</span><span><i class="hm hm-4"></i>más de 6 meses</span><span><i class="hm hm-0"></i>sin registrar</span><span><i class="hm hm-txt"></i>anotación (ej. NO)</span><span><i class="hm hm-1" style="outline:2px dashed #14532d;outline-offset:-3px"></i>marcado en ${area==='limpieza'?'Limpieza':'la app de Diego'}, falta pasar a Recepción</span></div>
+  <div style="overflow-x:auto"><table class="hmt">${head}${ts.map(filaControl).join('')}</table></div></div>`;
 }
-function xlsControl(){
-  const ts=S.pdefs.filter(t=>t.scope==='apto');
+function xlsControl(area){
+  const ts=S.pdefs.filter(t=>t.scope==='apto'&&(!area||esCat(t,area)));
   const rows=[['Apto',...ts.map(t=>t.label)],...ALL_APTS.map(a=>[a,...ts.map(t=>showD((S.pest[t.id]||{})[a]))])];
   if(typeof XLSX==='undefined'){const s='﻿'+rows.map(r=>r.map(x=>`"${String(x).replace(/"/g,'""')}"`).join(';')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([s],{type:'text/csv'}));a.download='ART_control_apartamentos.csv';a.click();return}
   const ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=rows[0].map((_,i)=>({wch:i?16:6}));
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Control');
-  XLSX.writeFile(wb,`ART_control_apartamentos_${new Date().toISOString().slice(0,10)}.xlsx`);
+  XLSX.writeFile(wb,`ART_${area==='limpieza'?'limpieza_fondo':area?'mantenimiento':'control'}_${new Date().toISOString().slice(0,10)}.xlsx`);
 }
 
 async function ocultarInc(id){
