@@ -281,6 +281,10 @@ function tipo(hab){
 const nom=id=>(S.items.find(i=>i.id===id)||{nombre:id}).nombre;
 
 async function setEstado(hab,item,estado){
+  if(S.guardando)return;S.guardando=true;
+  try{await setEstado2(hab,item,estado)}finally{S.guardando=false}
+}
+async function setEstado2(hab,item,estado){
   const prev=(latest()[hab]||{})[item];
   if(prev&&prev.estado===estado&&prev.tipo!=='resuelto')return desmarcar(prev);
   const nota=(document.getElementById('n_'+item)?.value||'').trim();S.notaGuardada='n_'+item;
@@ -289,7 +293,9 @@ async function setEstado(hab,item,estado){
   catch(e){toast('No se pudo guardar. Revisá la conexión.')}
 }
 async function desmarcar(r){
-  try{await api('rev_registros?id=eq.'+r.id,{method:'DELETE'});S.regs=S.regs.filter(x=>x.id!==r.id);
+  const lst=S.regs.filter(x=>x.hab===r.hab&&x.item===r.item).sort((a,b)=>a.created_at.localeCompare(b.created_at));
+  const ids=[];for(let i=lst.length-1;i>=0&&lst[i].estado===r.estado&&lst[i].tipo!=='resuelto';i--)ids.push(lst[i].id);
+  try{await api(`rev_registros?id=in.(${ids.join(',')})`,{method:'DELETE'});S.regs=S.regs.filter(x=>!ids.includes(x.id));
     const ant=(latest()[r.hab]||{})[r.item];toast(`${r.hab} · ${nom(r.item)}: ${ant?'vuelve a '+lab(ant.estado):'sin revisar'}`);render()}
   catch(e){toast('No se pudo desmarcar')}
 }
