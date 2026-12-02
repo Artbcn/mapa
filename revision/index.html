@@ -142,7 +142,7 @@ const ESTADOS=[['bien','Bien'],['regular','Regular'],['reparar','Reparar'],['cam
 const ACC=['reparar','cambiar','reponer'];
 const SEG=[['detectado','Detectado'],['presupuesto','Presupuesto pedido'],['aprobado','Aprobado']];
 const RANK={none:0,bien:1,regular:2,reparar:3,reponer:4,cambiar:4};
-let S={presus:[],presuForm:null,fotos:[],ocultas:{},verOcultas:false,items:[],regs:[],inc:[],mapa:{},pdefs:[],pest:{},calM:null,tab:'edificio',open:null,filt:'todos'};
+let S={pestRaw:{},pinfo:{},lcierre:[],mcierre:[],presus:[],presuForm:null,fotos:[],ocultas:{},verOcultas:false,items:[],regs:[],inc:[],mapa:{},pdefs:[],pest:{},calM:null,tab:'edificio',open:null,filt:'todos'};
 const USERS=['Sheila','Ayelen'];
 let who=localStorage.getItem('rev_who');if(!USERS.includes(who))who='Sheila';
 
@@ -159,7 +159,7 @@ async function api(path,opt={}){
 }
 async function load(){
   try{
-    const [items,regs,inc,mapa,per,ocu,fotos,presus]=await Promise.all([
+    const [items,regs,inc,mapa,per,ocu,fotos,presus,lci,mci]=await Promise.all([
       api('rev_items?select=*&order=orden.asc'),
       api('rev_registros?select=*&order=created_at.asc&limit=10000'),
       api('limp_kv?select=v&k=eq.art-incidencias-log').catch(()=>[]),
@@ -167,16 +167,20 @@ async function load(){
       api('limp_kv?select=k,v&k=in.(art-period-defs,art-period-estado)').catch(()=>[]),
       api('rev_inc_ocultas?select=*').catch(()=>[]),
       api('rev_fotos?select=*&order=created_at.desc').catch(()=>[]),
-      api('rev_presupuestos?select=*&order=created_at.asc').catch(()=>[])
+      api('rev_presupuestos?select=*&order=created_at.asc').catch(()=>[]),
+      api('limp_cierre?select=fecha,kind,hab,hecho,declarado,nota,empleada&kind=in.(fondo,extra)&fecha=gte.'+haceDias(200)).catch(()=>[]),
+      api('mant_cierre?select=fecha,kind,hab,hecho&hecho=is.true&kind=in.(mp_libre,mp_general,mp_puntual)&fecha=gte.'+haceDias(200)).catch(()=>[])
     ]);
+    S.lcierre=lci;S.mcierre=mci;
     S.presus=presus;
     S.fotos=fotos;
     S.ocultas={};for(const o of ocu)S.ocultas[o.id]=o;
-    for(const r of per){if(r.k==='art-period-defs')S.pdefs=r.v||[];if(r.k==='art-period-estado')S.pest=r.v||{}}
+    for(const r of per){if(r.k==='art-period-defs')S.pdefs=r.v||[];if(r.k==='art-period-estado')S.pestRaw=r.v||{}}
     S.mapa={};for(const r of mapa)S.mapa[r.hab]=r;
     S.items=items;S.regs=regs;
     S.inc=((inc[0]&&inc[0].v)||[]).filter(x=>/^[1-4]0[1-7]$/.test(String(x.hab||'').trim()));
-    const firma=JSON.stringify([items,regs,inc,mapa,per,ocu,fotos,presus]);
+    const firma=JSON.stringify([items,regs,inc,mapa,per,ocu,fotos,presus,lci,mci]);
+    mezclarCierres();
     const cambio=firma!==S.firma;S.firma=firma;
     document.getElementById('sync').textContent='✓ '+new Date().toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
     if(cambio&&!S.presuForm)render();
@@ -501,7 +505,7 @@ function vCal(){
       return`<details class="item" data-k="cal-${t.id}"><summary style="cursor:pointer;list-style:none"><div class="top"><span class="nm">${h(t.label)}</span><span class="mono" style="font-weight:600">${hechos.length}/${aplica.length}</span></div>${rango}
         <div style="height:8px;background:#eee;border-radius:5px;margin-top:8px;overflow:hidden"><div style="height:100%;width:${pct}%;background:${pct===100?'var(--bien)':col}"></div></div>${desglose}</summary>
         <div class="meta" style="margin-top:8px">${falta.length?`<b style="color:var(--ink)">Faltan:</b><div class="chips" style="margin:4px 0 8px">${falta.map(a=>`<span class="chip" title="${est[a]?'Última vez '+showD(est[a]):'Nunca registrado'}">${a}</span>`).join('')}</div>`:'<b style="color:var(--bien)">Todos hechos ✓</b>'}
-        ${hechos.length?`<b style="color:var(--ink)">Hechos:</b><div class="chips" style="margin-top:4px">${hechos.map(a=>`<span class="chip" style="background:var(--bienb)" title="${showD(est[a])}">${a}</span>`).join('')}</div>`:''}
+        ${hechos.length?`<b style="color:var(--ink)">Hechos:</b><div class="chips" style="margin-top:4px">${hechos.map(a=>{const pi=pinf(t.id,a);return`<span class="chip" style="background:var(--bienb);${pi?'outline:1.5px dashed #2f9e5b':''}" title="${showD(est[a])}${pi?' · '+h(pi.src)+' — falta pasar a Recepción':''}">${a}${pi?'*':''}</span>`}).join('')}</div>${hechos.some(a=>pinf(t.id,a))?'<div style="margin-top:4px;font-size:11px">* marcado en Limpieza o por Diego, todavía no pasó al calendario de Recepción</div>':''}`:''}
         ${ALL_APTS.length-aplica.length?`<div style="margin-top:6px">No aplica: ${ALL_APTS.filter(a=>!aplica.includes(a)).map(a=>`${a} (${h(est[a])})`).join(', ')}</div>`:''}</div></details>`}).join('')+'</div></div>';
   }
   if(!tareas.length)html+='<div class="card muted">No hay tareas programadas este mes.</div>';
@@ -516,7 +520,7 @@ function edadClase(d){
 function filaControl(t){
   const est=S.pest[t.id]||{};const ap=aplicaA(t);const n=ap.filter(a=>isISO(est[a])).length;
   return`<tr><td class="hm-lab"><div style="font-weight:500">${h(t.label)}</div><div class="muted" style="font-size:11px">${n}/${ap.length} con fecha${t.inactiva?' · <span style="color:#9a8f78">⏸ inactiva</span>':''}</div></td>${ALL_APTS.map(a=>{const d=est[a];
-    return`<td><div class="hm ${edadClase(d)}" title="${a} · ${d?h(showD(d)):'sin registrar'}">${!d?'':isISO(d)?`${d.slice(8,10)}/${d.slice(5,7)}`:h(String(d).slice(0,4))}</div></td>`}).join('')}</tr>`;
+    const pi=pinf(t.id,a);return`<td><div class="hm ${edadClase(d)}" style="${pi?'outline:2px dashed #14532d;outline-offset:-3px':''}" title="${a} · ${d?h(showD(d)):'sin registrar'}${pi?' · '+h(pi.src)+' — falta pasar a Recepción':''}">${!d?'':isISO(d)?`${d.slice(8,10)}/${d.slice(5,7)}`:h(String(d).slice(0,4))}</div></td>`}).join('')}</tr>`;
 }
 function vControl(){
   const ts=S.pdefs.filter(t=>t.scope==='apto');
@@ -526,7 +530,7 @@ function vControl(){
   const mant=ts.filter(t=>t.cat!=='limpieza').sort((a,b)=>(a.inactiva?1:0)-(b.inactiva?1:0));
   const act=ts.filter(t=>t.cat==='limpieza'&&!t.inactiva),ina=ts.filter(t=>t.cat==='limpieza'&&t.inactiva);
   return`<div class="card" style="margin-top:12px"><div class="flex"><h3 style="margin:0">Control por apartamento — última vez que se hizo</h3><span class="sp"></span><button class="btn sm" onclick="xlsControl()">⬇ Descargar Excel</button></div>
-  <div class="flex hm-leg" style="margin:8px 0 4px"><span><i class="hm hm-1"></i>último mes</span><span><i class="hm hm-2"></i>1–3 meses</span><span><i class="hm hm-3"></i>3–6 meses</span><span><i class="hm hm-4"></i>más de 6 meses</span><span><i class="hm hm-0"></i>sin registrar</span><span><i class="hm hm-txt"></i>anotación (ej. NO)</span></div>
+  <div class="flex hm-leg" style="margin:8px 0 4px"><span><i class="hm hm-1"></i>último mes</span><span><i class="hm hm-2"></i>1–3 meses</span><span><i class="hm hm-3"></i>3–6 meses</span><span><i class="hm hm-4"></i>más de 6 meses</span><span><i class="hm hm-0"></i>sin registrar</span><span><i class="hm hm-txt"></i>anotación (ej. NO)</span><span><i class="hm hm-1" style="outline:2px dashed #14532d;outline-offset:-3px"></i>marcado en Limpieza / por Diego, falta pasar a Recepción</span></div>
   <div style="overflow-x:auto"><table class="hmt">${head}
    ${grupo('Mantenimiento','#2c5db0',mant)}
    ${grupo('Limpiezas a fondo','#128a4a',act)}
@@ -577,6 +581,26 @@ async function delFoto(id){
   const f=S.fotos.find(x=>x.id===id);if(!f||!confirm('¿Borrar esta foto?'))return;
   try{const c=sbClient();if(c)await c.storage.from(BUCKET).remove([f.path]);await api('rev_fotos?id=eq.'+id,{method:'DELETE'});S.fotos=S.fotos.filter(x=>x.id!==id);toast('Foto borrada');openApt(f.hab,true)}catch(e){toast('No se pudo borrar')}
 }
+function haceDias(n){const d=new Date(Date.now()-n*864e5);return d.toISOString().slice(0,10)}
+const normTxt=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+const STOPW=new Set(['limpiar','limpieza','descalcificar','cambiar','sacar','lavar','colocar','revisar','funda','falso','banos','bano','comedor','cocina','extractor_','general','mantenimiento']);
+function claves(label){return normTxt(label).split(/[^a-z0-9]+/).filter(w=>w.length>=4&&!STOPW.has(w))}
+/* suma al registro del calendario lo que se marcó en Limpieza y en la app de Diego y todavía no pasó a Recepción */
+function mezclarCierres(){
+  const est=JSON.parse(JSON.stringify(S.pestRaw||{}));const info={};
+  const poner=(tid,a,fecha,src,conf)=>{if(!/^[1-4]0[1-7]$/.test(a))return;const cur=(est[tid]||={})[a];
+    if(cur&&(!isISO(cur)||cur>=fecha))return;if(info[tid]&&info[tid][a]&&est[tid][a]===fecha)return;
+    est[tid][a]=fecha;(info[tid]||={})[a]={src,conf}};
+  const byLabel=(lab,cat)=>S.pdefs.find(t=>t.scope==='apto'&&normTxt(t.label)===normTxt(lab)&&(!cat||t.cat===cat||(cat==='mantenimiento'&&t.cat!=='limpieza')));
+  for(const c of S.lcierre||[]){
+    if(!(c.hecho||c.declarado))continue;const conf=!!c.hecho;
+    if(c.kind==='fondo'&&String(c.hab).includes('§')){const [a,lab]=String(c.hab).split('§');const t=byLabel(lab,'limpieza');if(t)poner(t.id,a.trim(),c.fecha,'Limpieza'+(conf?'':' (sin confirmar)'),conf);continue}
+    if(c.kind==='extra'&&c.nota){const txt=normTxt(c.nota);for(const t of S.pdefs.filter(t=>t.scope==='apto'&&t.cat==='limpieza')){if(claves(t.label).some(w=>txt.includes(w)))poner(t.id,String(c.hab).trim(),c.fecha,`Limpieza extra${c.empleada?' · '+c.empleada:''}: "${c.nota}"${conf?'':' (sin confirmar)'}`,false)}}
+  }
+  for(const c of S.mcierre||[]){const [a,lab]=String(c.hab).split('§');if(!lab)continue;const t=byLabel(lab,'mantenimiento');if(t)poner(t.id,a.trim(),c.fecha,'Marcado por Diego',false)}
+  S.pest=est;S.pinfo=info;
+}
+const pinf=(tid,a)=>(S.pinfo[tid]||{})[a];
 function vAjustes(){
   const link=location.origin+location.pathname+'?jefes';
   return`<div class="card"><h3>Quién revisa</h3><div class="flex"><select onchange="who=this.value;localStorage.setItem('rev_who',who);tabs()">${USERS.map(n=>`<option ${who===n?'selected':''}>${n}</option>`).join('')}</select></div></div>
