@@ -235,7 +235,7 @@ function openApt(hab,keep){
   const rows=active().map(it=>{const r=cur[it.id];const e=r?r.estado:null;
     const fs=S.fotos.filter(f=>f.hab===hab&&f.item===it.id);
     const addFoto=JEFES?'':`<label class="btn sm addft2" title="Agregar foto">📷${fs.length?' '+fs.length:''}<input type="file" accept="image/*" multiple style="display:none" onchange="subirFotos(this,'${hab}','${it.id}')"></label>`;
-    const btns=JEFES?'':`<div class="arow"><div class="states">${ESTADOS.map(([k,v])=>`<button class="st ${k} ${e===k?'on':''}" onclick="setEstado('${hab}','${it.id}','${k}')">${v}</button>`).join('')}</div>
+    const btns=JEFES?'':`<div class="arow"><div class="states">${ESTADOS.map(([k,v])=>`<button class="st ${k} ${e===k?'on':''}" title="${e===k?'Tocá de nuevo para desmarcar':''}" onclick="setEstado('${hab}','${it.id}','${k}')">${v}</button>`).join('')}</div>
       <input type="text" class="note" id="n_${it.id}" placeholder="Nota (opcional)" value="">${addFoto}</div>`;
     const fotosHtml=fs.length?`<div class="fotos">${fs.map(f=>`<div class="ft"><img src="${fotoURL(f.path)}" loading="lazy" onclick="verFoto('${fotoURL(f.path)}','${h(nom(it.id))} · ${hab} · ${fd(f.created_at)}')">${JEFES?'':`<button onclick="delFoto('${f.id}')" title="Borrar foto">×</button>`}</div>`).join('')}</div>`:'';
     return`<div class="item it2"><div class="top"><span class="nm">${h(it.nombre)}</span><span class="meta" style="margin:0;flex:1">${r?`${fd(r.created_at)} · ${h(r.autor||'')}${r.nota?' · <span style="color:var(--ink)">'+h(r.nota)+'</span>':''}`:''}</span>${r&&ACC.includes(e)?`<span class="badge b-${r.seguimiento}">${seglab(r.seguimiento)}</span>`:''}${e?`<span class="badge b-${e}">${lab(e)}</span>`:'<span class="badge b-none">Sin revisar</span>'}</div>
@@ -281,11 +281,17 @@ function tipo(hab){
 const nom=id=>(S.items.find(i=>i.id===id)||{nombre:id}).nombre;
 
 async function setEstado(hab,item,estado){
-  const nota=(document.getElementById('n_'+item)?.value||'').trim();S.notaGuardada='n_'+item;
   const prev=(latest()[hab]||{})[item];
+  if(prev&&prev.estado===estado&&prev.tipo!=='resuelto')return desmarcar(prev);
+  const nota=(document.getElementById('n_'+item)?.value||'').trim();S.notaGuardada='n_'+item;
   const seguimiento=prev&&ACC.includes(prev.estado)&&ACC.includes(estado)?prev.seguimiento:'detectado';
   try{const [r]=await api('rev_registros',{method:'POST',body:JSON.stringify({hab,item,estado,nota:nota||null,autor:who,seguimiento})});S.regs.push(r);toast(`${hab} · ${nom(item)}: ${lab(estado)}`);render()}
   catch(e){toast('No se pudo guardar. Revisá la conexión.')}
+}
+async function desmarcar(r){
+  try{await api('rev_registros?id=eq.'+r.id,{method:'DELETE'});S.regs=S.regs.filter(x=>x.id!==r.id);
+    const ant=(latest()[r.hab]||{})[r.item];toast(`${r.hab} · ${nom(r.item)}: ${ant?'vuelve a '+lab(ant.estado):'sin revisar'}`);render()}
+  catch(e){toast('No se pudo desmarcar')}
 }
 async function restoBien(hab){
   const cur=latest()[hab]||{};const rows=active().filter(i=>!cur[i.id]).map(i=>({hab,item:i.id,estado:'bien',autor:who}));
