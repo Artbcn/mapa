@@ -104,6 +104,7 @@ h3{font-size:16px;margin:0 0 10px}
 .arow .note{flex:1;min-width:120px;margin-top:0;padding:5px 8px;font-size:13px}
 .addft2{padding:4px 9px}
 .it2 .fotos{margin-top:6px}.it2 .ft,.it2 .ft img{width:54px;height:54px}
+.qty{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--mut)}.qty input{width:52px;padding:4px 6px;font:500 13px 'IBM Plex Mono';border:1px solid var(--line);border-radius:7px}.qty span{font:500 12px 'IBM Plex Mono'}
 #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 16px;border-radius:10px;font-size:14px;opacity:0;transition:.25s;z-index:50;pointer-events:none}
 #toast.show{opacity:1}
 #gate{position:fixed;inset:0;background:var(--ink);display:flex;align-items:center;justify-content:center;z-index:100}
@@ -220,7 +221,7 @@ function render(){
 function vEdificio(){
   const L=latest();let full=0,some=0;
   for(const f of APTS)for(const a of f){const i=aptInfo(L,a);if(i.rev&&i.rev===i.total)full++;if(i.rev)some++}
-  const P=pendientes();const c=e=>P.filter(p=>p.estado===e).length;
+  const P=pendientes();const c=e=>sumC(P.filter(p=>p.estado===e));
   let g='';
   APTS.forEach((f,fi)=>{g+=`<div class="floor"><div class="flab">P${4-fi}</div>`+f.map(a=>{const i=aptInfo(L,a);
     const cls=i.rev?'c-'+i.worst:'';const p=i.rev?`${i.rev}/${i.total}${i.pend?' · '+i.pend+' ⚠':''}`:'sin revisar';
@@ -242,9 +243,10 @@ function openApt(hab,keep){
     const fs=S.fotos.filter(f=>f.hab===hab&&f.item===it.id);
     const addFoto=JEFES?'':`<label class="btn sm addft2" title="Agregar foto">📷${fs.length?' '+fs.length:''}<input type="file" accept="image/*" multiple style="display:none" onchange="subirFotos(this,'${hab}','${it.id}')"></label>`;
     const btns=JEFES?'':`<div class="arow"><div class="states">${ESTADOS.map(([k,v])=>`<button class="st ${k} ${e===k?'on':''}" title="${e===k?'Tocá de nuevo para desmarcar':''}" onclick="setEstado('${hab}','${it.id}','${k}')">${v}</button>`).join('')}</div>
+      ${(ACC.includes(e)||it.unidades)?`<label class="qty" title="Cuántas unidades${it.unidades?' (de '+it.unidades+' por piso)':''}">Cant.<input type="number" min="1" ${it.unidades?'max="'+it.unidades+'"':''} id="q_${it.id}" value="${r&&ACC.includes(e)?cant(r):1}" onchange="setCant('${hab}','${it.id}',this.value)">${it.unidades?`<span>/${it.unidades}</span>`:''}</label>`:''}
       <input type="text" class="note" id="n_${it.id}" placeholder="Nota (opcional)" value="">${addFoto}</div>`;
     const fotosHtml=fs.length?`<div class="fotos">${fs.map(f=>`<div class="ft"><img src="${fotoURL(f.path)}" loading="lazy" onclick="verFoto('${fotoURL(f.path)}','${h(nom(it.id))} · ${hab} · ${fd(f.created_at)}')">${JEFES?'':`<button onclick="delFoto('${f.id}')" title="Borrar foto">×</button>`}</div>`).join('')}</div>`:'';
-    return`<div class="item it2"><div class="top"><span class="nm">${h(it.nombre)}</span><span class="meta" style="margin:0;flex:1">${r?`${fd(r.created_at)} · ${h(r.autor||'')}${r.nota?' · <span style="color:var(--ink)">'+h(r.nota)+'</span>':''}`:''}</span>${r&&ACC.includes(e)?`<span class="badge b-${r.seguimiento}">${seglab(r.seguimiento)}</span>`:''}${e?`<span class="badge b-${e}">${lab(e)}</span>`:'<span class="badge b-none">Sin revisar</span>'}</div>
+    return`<div class="item it2"><div class="top"><span class="nm">${h(it.nombre)}</span><span class="meta" style="margin:0;flex:1">${r?`${fd(r.created_at)} · ${h(r.autor||'')}${r.nota?' · <span style="color:var(--ink)">'+h(r.nota)+'</span>':''}`:''}</span>${r&&ACC.includes(e)?`<span class="badge b-${r.seguimiento}">${seglab(r.seguimiento)}</span>`:''}${e?`<span class="badge b-${e}">${lab(e)}${r&&ACC.includes(e)&&(cant(r)>1||it.unidades)?' '+cant(r)+(it.unidades?'/'+it.unidades:''):''}</span>`:'<span class="badge b-none">Sin revisar</span>'}</div>
       ${btns}${fotosHtml}</div>`}).join('');
   const ev=[...S.regs.filter(r=>r.hab===hab).map(r=>({d:r.created_at,t:r.tipo==='resuelto'?`✅ <b>${h(nom(r.item))}</b> resuelto${r.nota?' — '+h(r.nota):''}`:`<b>${h(nom(r.item))}</b>: <span class="badge b-${r.estado}">${lab(r.estado)}</span>${r.nota?' — '+h(r.nota):''}`,w:r.autor})),
     ...S.inc.filter(x=>String(x.hab).trim()===hab&&!S.ocultas[x.id]).map(x=>({d:x.fecha,t:'🔧 Incidencia: '+h(x.desc)}))].sort((a,b)=>String(b.d).localeCompare(String(a.d)));
@@ -295,8 +297,14 @@ async function setEstado2(hab,item,estado){
   if(prev&&prev.estado===estado&&prev.tipo!=='resuelto')return desmarcar(prev);
   const nota=(document.getElementById('n_'+item)?.value||'').trim();S.notaGuardada='n_'+item;
   const seguimiento=prev&&ACC.includes(prev.estado)&&ACC.includes(estado)?prev.seguimiento:'detectado';
-  try{const [r]=await api('rev_registros',{method:'POST',body:JSON.stringify({hab,item,estado,nota:nota||null,autor:who,seguimiento})});S.regs.push(r);toast(`${hab} · ${nom(item)}: ${lab(estado)}`);render()}
+  const cq=Math.max(1,parseInt(document.getElementById('q_'+item)?.value)||1);
+  try{const [r]=await api('rev_registros',{method:'POST',body:JSON.stringify({hab,item,estado,nota:nota||null,autor:who,seguimiento,cantidad:ACC.includes(estado)?cq:1})});S.regs.push(r);toast(`${hab} · ${nom(item)}: ${lab(estado)}`);render()}
   catch(e){toast('No se pudo guardar. Revisá la conexión.')}
+}
+async function setCant(hab,item,v){
+  const n=Math.max(1,parseInt(v)||1);const u=uds(item);if(u&&n>u)toast(`Ojo: son ${u} por piso`);
+  const r=(latest()[hab]||{})[item];if(!r||!ACC.includes(r.estado)||r.tipo==='resuelto')return;
+  try{await api('rev_registros?id=eq.'+r.id,{method:'PATCH',body:JSON.stringify({cantidad:n,updated_at:new Date().toISOString()})});r.cantidad=n;toast(`${hab} · ${nom(item)}: ${n}${u?' de '+u:''}`);render()}catch(e){toast('No se pudo guardar')}
 }
 async function desmarcar(r){
   const lst=S.regs.filter(x=>x.hab===r.hab&&x.item===r.item).sort((a,b)=>a.created_at.localeCompare(b.created_at));
@@ -318,6 +326,10 @@ async function resolver(id){
   try{const [r]=await api('rev_registros',{method:'POST',body:JSON.stringify({hab:p.hab,item:p.item,estado:'bien',tipo:'resuelto',nota:lab(p.estado)+(p.nota?': '+p.nota:''),autor:who})});S.regs.push(r);toast('Resuelto');render()}catch(e){toast('No se pudo guardar')}
 }
 
+const cant=p=>Math.max(1,+p.cantidad||1);
+const sumC=l=>l.reduce((s,p)=>s+cant(p),0);
+const uds=id=>(S.items.find(i=>i.id===id)||{}).unidades;
+const chipC=p=>`${p.hab}${cant(p)>1||uds(p.item)?`<b style="margin-left:3px">×${cant(p)}</b>`:''}`;
 function presuData(){
   const P=pendientes(),by={};
   for(const p of P){(by[p.nombre]??={reparar:[],cambiar:[],reponer:[]})[p.estado].push(p)}
@@ -328,7 +340,7 @@ function quien(){if(!JEFES)return who;let n=localStorage.getItem('rev_jefe');if(
 function vPresu(){
   const P=pendientes();
   const cats=S.items.filter(i=>P.some(p=>p.item===i.id)||S.presus.some(q=>q.item===i.id));
-  const tot=e=>P.filter(p=>p.estado===e).length;
+  const tot=e=>sumC(P.filter(p=>p.estado===e));
   const elegidos=S.presus.filter(q=>q.estado==='elegido');
   let html=`<div class="calhead"><h3 style="margin:0">Presupuestos por categoría</h3>
     <span class="badge b-reparar">Reparar ${tot('reparar')}</span><span class="badge b-cambiar">Cambiar ${tot('cambiar')}</span><span class="badge b-reponer">Reponer ${tot('reponer')}</span>
@@ -340,7 +352,7 @@ function vPresu(){
     const ps=P.filter(p=>p.item===it.id);const qs=S.presus.filter(q=>q.item===it.id);
     const vivos=qs.filter(q=>q.estado!=='descartado'&&q.importe!=null&&q.importe!=='');const min=vivos.length>1?Math.min(...vivos.map(q=>+q.importe)):null;
     const el=qs.find(q=>q.estado==='elegido');
-    const chips=ACC.map(e=>{const l=ps.filter(p=>p.estado===e);return l.length?`<div style="margin-top:6px"><span class="badge b-${e}">${lab(e)} ${l.length}</span> <span class="chips" style="display:inline-flex">${l.map(p=>`<span class="chip" title="${h(p.nota||'')}" onclick="openApt('${p.hab}')">${p.hab}</span>`).join('')}</span></div>`:''}).join('');
+    const chips=ACC.map(e=>{const l=ps.filter(p=>p.estado===e);return l.length?`<div style="margin-top:6px"><span class="badge b-${e}">${lab(e)} ${sumC(l)}${sumC(l)!==l.length?` <span style="font-weight:400">(en ${l.length} piso${l.length>1?'s':''})</span>`:''}</span> <span class="chips" style="display:inline-flex;flex-wrap:wrap">${l.map(p=>`<span class="chip" title="${h(p.nota||'')}" onclick="openApt('${p.hab}')">${chipC(p)}</span>`).join('')}</span></div>`:''}).join('');
     const notas=ps.filter(p=>p.nota).map(p=>`<b>${p.hab}</b>: ${h(p.nota)}`).join(' · ');
     const filas=qs.map(q=>`<div class="item" style="${q.estado==='elegido'?'border:2px solid var(--bien);background:var(--bienb)':q.estado==='descartado'?'opacity:.5':''}">
       <div class="top"><span class="nm">${h(q.proveedor)}</span><span class="mono" style="font-weight:600;font-size:16px">${eur(q.importe)}</span></div>
@@ -402,11 +414,11 @@ async function delPresu(id){
 }
 function copiarResumen(){
   const by=presuData();let t=`ART Apartments — necesidades detectadas (${fd(new Date().toISOString())})\n`;
-  for(const n of Object.keys(by).sort())for(const e of ACC){const a=by[n][e];if(a.length)t+=`\n• ${n} — ${lab(e).toLowerCase()}: ${a.length} (${a.map(p=>p.hab).join(', ')})`}
+  for(const n of Object.keys(by).sort())for(const e of ACC){const a=by[n][e];if(a.length)t+=`\n• ${n} — ${lab(e).toLowerCase()}: ${sumC(a)} (${a.map(p=>cant(p)>1?p.hab+' ×'+cant(p):p.hab).join(', ')})`}
   navigator.clipboard.writeText(t).then(()=>toast('Resumen copiado'),()=>prompt('Copiá el texto:',t));
 }
 function csv(){
-  const rows=[['Piso','Elemento','Acción','Nota','Detectado','Por','Seguimiento']].concat(pendientes().map(p=>[p.hab,p.nombre,lab(p.estado),p.nota||'',fd(p.created_at),p.autor||'',seglab(p.seguimiento)]));
+  const rows=[['Piso','Elemento','Acción','Cantidad','Nota','Detectado','Por','Seguimiento']].concat(pendientes().map(p=>[p.hab,p.nombre,lab(p.estado),cant(p),p.nota||'',fd(p.created_at),p.autor||'',seglab(p.seguimiento)]));
   const s='﻿'+rows.map(r=>r.map(x=>`"${String(x).replace(/"/g,'""')}"`).join(';')).join('\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([s],{type:'text/csv'}));a.download=`ART_necesidades_${new Date().toISOString().slice(0,10)}.csv`;a.click();
 }
@@ -415,14 +427,14 @@ function vPend(){
   let P=pendientes();if(S.filt!=='todos')P=P.filter(p=>p.estado===S.filt||p.seguimiento===S.filt);
   const f=[['todos','Todos'],...ACC.map(e=>[e,lab(e)]),...SEG];
   return`<div class="card"><div class="flex">${f.map(([k,v])=>`<button class="btn sm ${S.filt===k?'pri':''}" onclick="S.filt='${k}';render()">${v}</button>`).join('')}</div></div>
-  <div class="card" style="overflow-x:auto">${P.length?`<table><tr><th>Piso</th><th>Elemento</th><th>Acción</th><th>Nota</th><th>Detectado</th><th>Seguimiento</th>${JEFES?'':'<th></th>'}</tr>
-  ${P.map(p=>`<tr><td class="mono"><span class="chip" onclick="openApt('${p.hab}')">${p.hab}</span></td><td>${h(p.nombre)}</td><td><span class="badge b-${p.estado}">${lab(p.estado)}</span></td><td>${h(p.nota||'')}</td><td class="mono">${fd(p.created_at)}</td>
+  <div class="card" style="overflow-x:auto">${P.length?`<table><tr><th>Piso</th><th>Elemento</th><th>Acción</th><th>Cant.</th><th>Nota</th><th>Detectado</th><th>Seguimiento</th>${JEFES?'':'<th></th>'}</tr>
+  ${P.map(p=>`<tr><td class="mono"><span class="chip" onclick="openApt('${p.hab}')">${p.hab}</span></td><td>${h(p.nombre)}</td><td><span class="badge b-${p.estado}">${lab(p.estado)}</span></td><td class="mono">${cant(p)}${uds(p.item)?' / '+uds(p.item):''}</td><td>${h(p.nota||'')}</td><td class="mono">${fd(p.created_at)}</td>
    <td>${JEFES?`<span class="badge b-${p.seguimiento}">${seglab(p.seguimiento)}</span>`:`<select onchange="setSeg('${p.id}',this.value)">${SEG.map(([k,v])=>`<option value="${k}" ${p.seguimiento===k?'selected':''}>${v}</option>`).join('')}</select>`}</td>
    ${JEFES?'':`<td><button class="btn sm" onclick="resolver('${p.id}')">✓ Resuelto</button></td>`}</tr>`).join('')}</table>`:'<div class="muted">Nada pendiente con este filtro.</div>'}</div>`;
 }
 
 function vHist(){
-  const ev=[...S.regs.filter(r=>r.tipo==='resuelto'||r.estado!=='bien').map(r=>({d:r.created_at,hab:r.hab,inc:false,t:r.tipo==='resuelto'?`✅ ${h(nom(r.item))} resuelto${r.nota?' — '+h(r.nota):''}`:`${h(nom(r.item))}: <span class="badge b-${r.estado}">${lab(r.estado)}</span>${r.nota?' — '+h(r.nota):''}`,w:r.autor})),
+  const ev=[...S.regs.filter(r=>r.tipo==='resuelto'||r.estado!=='bien').map(r=>({d:r.created_at,hab:r.hab,inc:false,t:r.tipo==='resuelto'?`✅ ${h(nom(r.item))} resuelto${r.nota?' — '+h(r.nota):''}`:`${h(nom(r.item))}: <span class="badge b-${r.estado}">${lab(r.estado)}${ACC.includes(r.estado)&&cant(r)>1?' ×'+cant(r):''}</span>${r.nota?' — '+h(r.nota):''}`,w:r.autor})),
     ...S.inc.filter(x=>S.verOcultas||!S.ocultas[x.id]).map(x=>({d:x.fecha,hab:String(x.hab).trim(),inc:true,id:x.id,oc:!!S.ocultas[x.id],t:'🔧 '+h(x.desc)}))];
   const q=(S.hq||'').toLowerCase();
   const by={};for(const e of ev){if(q&&!e.t.toLowerCase().includes(q))continue;(by[e.hab]??=[]).push(e)}
@@ -600,7 +612,7 @@ function vAjustes(){
   const link=location.origin+location.pathname+'?jefes';
   return`<div class="card"><h3>Quién revisa</h3><div class="flex"><select onchange="who=this.value;localStorage.setItem('rev_who',who);tabs()">${USERS.map(n=>`<option ${who===n?'selected':''}>${n}</option>`).join('')}</select></div></div>
   <div class="card"><h3>Elementos que se revisan</h3>
-   ${S.items.map(i=>`<div class="flex" style="margin-bottom:6px"><input type="text" value="${h(i.nombre)}" onchange="updItem('${i.id}',{nombre:this.value})" style="flex:1"><label class="muted"><input type="checkbox" ${i.activo?'checked':''} onchange="updItem('${i.id}',{activo:this.checked})"> activo</label><button class="btn sm" title="Eliminar" onclick="delItem('${i.id}')" style="color:#c33">🗑</button></div>`).join('')}
+   ${S.items.map(i=>`<div class="flex" style="margin-bottom:6px"><input type="text" value="${h(i.nombre)}" onchange="updItem('${i.id}',{nombre:this.value})" style="flex:1"><label class="muted" title="Cuántas hay en cada piso (ej. 4 sillas). Dejalo vacío si es una sola.">Uds/piso <input type="number" min="1" value="${i.unidades||''}" placeholder="1" style="width:56px;padding:5px" onchange="updItem('${i.id}',{unidades:this.value?Math.max(1,parseInt(this.value)):null})"></label><label class="muted"><input type="checkbox" ${i.activo?'checked':''} onchange="updItem('${i.id}',{activo:this.checked})"> activo</label><button class="btn sm" title="Eliminar" onclick="delItem('${i.id}')" style="color:#c33">🗑</button></div>`).join('')}
    <div class="flex" style="margin-top:10px"><input type="text" id="newit" placeholder="Nuevo elemento (ej. Sillas, Cortinas)" style="flex:1"><button class="btn pri" onclick="addItem()">Agregar</button></div>
    <p class="muted">Desactivar un elemento lo saca de la revisión y de los conteos, sin borrar su historial.</p></div>
   <div class="card"><h3>Link para los jefes</h3><p class="muted">Abre la app en modo solo lectura, sin PIN.</p>
