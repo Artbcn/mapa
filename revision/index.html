@@ -84,6 +84,9 @@ h3{font-size:16px;margin:0 0 10px}
 .hmt td,.hmt th{padding:0;border:0}
 .hmt th.ap{font:500 11px 'IBM Plex Mono';color:var(--mut);text-align:center;padding-bottom:2px}
 .hm-lab{position:sticky;left:0;background:#fff;min-width:190px;padding-right:8px!important;text-align:left;font-size:13px}
+@media(min-width:900px){.hm-lab{min-width:256px}}
+.hm-fila{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.rueda{width:36px;height:36px;flex:none}.rueda text{font:600 9.5px 'IBM Plex Mono';fill:var(--ink)}
 .hm-grp{font-weight:600;font-size:13px;padding:10px 0 2px!important}
 .hm{height:30px;min-width:40px;border-radius:6px;display:flex;align-items:center;justify-content:center;font:500 11px 'IBM Plex Mono'}
 .hm-0{background:#f1efe9}
@@ -532,9 +535,14 @@ function edadClase(d){
   const dias=(Date.now()-new Date(d))/864e5;
   return dias<=31?'hm-1':dias<=92?'hm-2':dias<=183?'hm-3':'hm-4';
 }
+/* rueda de avance: pisos con fecha sobre el total, se va llenando con lo que marca Diego */
+function rueda(n,tot,off){
+  const pct=tot?Math.floor(n*100/tot):0,c=94.25;   /* 2·π·15 */
+  return`<svg class="rueda" viewBox="0 0 36 36" role="img" aria-label="${pct}% hecho"><title>${n} de ${tot} pisos (${pct}%)</title><circle cx="18" cy="18" r="15" fill="none" stroke="#e9e5db" stroke-width="4"/>${n?`<circle cx="18" cy="18" r="15" fill="none" stroke="${off?'#b3aa97':'#2f9e5b'}" stroke-width="4" stroke-dasharray="${(c*n/tot).toFixed(2)} ${c}" transform="rotate(-90 18 18)"/>`:''}<text x="18" y="21.5" text-anchor="middle">${n&&n===tot?'✓':pct+'%'}</text></svg>`;
+}
 function filaControl(t){
   const est=S.pest[t.id]||{};const ap=aplicaA(t);const n=ap.filter(a=>isISO(est[a])).length;
-  return`<tr><td class="hm-lab"><div style="font-weight:500">${h(t.label)}</div><div class="muted" style="font-size:11px">${n}/${ap.length} con fecha${t.inactiva?' · <span style="color:#9a8f78">⏸ inactiva</span>':''}</div></td>${ALL_APTS.map(a=>{const d=est[a];
+  return`<tr><td class="hm-lab"><div class="hm-fila"><div><div style="font-weight:500">${h(t.label)}</div><div class="muted" style="font-size:11px">${n}/${ap.length} con fecha${t.inactiva?' · <span style="color:#9a8f78">⏸ inactiva</span>':''}</div></div>${t.cat==='limpieza'?'':rueda(n,ap.length,t.inactiva)}</div></td>${ALL_APTS.map(a=>{const d=est[a];
     const pi=pinf(t.id,a);return`<td><div class="hm ${edadClase(d)}" style="${pi?'outline:2px dashed #14532d;outline-offset:-3px':''}" title="${a} · ${d?h(showD(d)):'sin registrar'}${pi?' · '+h(pi.src)+' — falta pasar a Recepción':''}">${!d?'':isISO(d)?`${d.slice(8,10)}/${d.slice(5,7)}`:h(String(d).slice(0,4))}</div></td>`}).join('')}</tr>`;
 }
 function vControl(area){
