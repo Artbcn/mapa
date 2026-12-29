@@ -85,6 +85,9 @@ h3{font-size:16px;margin:0 0 10px}
 .hmt th.ap{font:500 11px 'IBM Plex Mono';color:var(--mut);text-align:center;padding-bottom:2px}
 .hm-lab{position:sticky;left:0;background:#fff;min-width:190px;padding-right:8px!important;text-align:left;font-size:13px}
 @media(min-width:900px){.hm-lab{min-width:290px}}
+.resg{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:12px;align-items:start}.resg .card{margin:0}
+@media(max-width:600px){.resg{grid-template-columns:1fr}}
+.resf{border-top:1px solid var(--line);padding:9px 0}.rest{display:flex;align-items:baseline;gap:8px;margin-bottom:6px;font-size:15px;font-weight:600}.rest b{font:600 24px 'IBM Plex Mono';min-width:32px}
 .hm-fila{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .rueda{width:36px;height:36px;flex:none}.rueda text{font:600 9.5px 'IBM Plex Mono';fill:var(--ink)}
 .hm-grp{font-weight:600;font-size:13px;padding:10px 0 2px!important}
@@ -207,7 +210,7 @@ function pendientes(){
 }
 
 function tabs(){
-  const t=[['edificio','Edificio'],['fondo','🧹 Limpieza de fondo'],['mantp','🔧 Mantenimiento preventivo'],['presupuestos','Presupuestos'],['pendientes','Pendientes'],['historial','Historial']];
+  const t=[['edificio','Edificio'],['resumen','📋 Resumen'],['fondo','🧹 Limpieza de fondo'],['mantp','🔧 Mantenimiento preventivo'],['presupuestos','Presupuestos'],['pendientes','Pendientes'],['historial','Historial']];
   if(!JEFES)t.push(['ajustes','Ajustes']);
   document.getElementById('tabs').innerHTML=t.map(([k,v])=>`<button class="tab ${S.tab===k?'on':''}" onclick="S.tab='${k}';render()">${v}</button>`).join('');
   document.getElementById('subt').textContent=JEFES?'ART Apartments · vista dirección':'ART Apartments · '+who;
@@ -216,7 +219,7 @@ function render(){
   tabs();
   const m=document.getElementById('main');
   const abiertos=[...m.querySelectorAll('details[open][data-k]')].map(d=>d.dataset.k);
-  m.innerHTML=({edificio:vEdificio,fondo:()=>vCal('limpieza'),mantp:()=>vCal('mant'),calendario:()=>vCal('mant'),presupuestos:vPresu,pendientes:vPend,historial:vHist,ajustes:vAjustes}[S.tab]||vEdificio)();
+  m.innerHTML=({edificio:vEdificio,resumen:vResumen,fondo:()=>vCal('limpieza'),mantp:()=>vCal('mant'),calendario:()=>vCal('mant'),presupuestos:vPresu,pendientes:vPend,historial:vHist,ajustes:vAjustes}[S.tab]||vEdificio)();
   m.querySelectorAll('details[data-k]').forEach(d=>{if(abiertos.includes(d.dataset.k))d.open=true});
   if(S.open)openApt(S.open,true);
 }
@@ -238,6 +241,20 @@ function vEdificio(){
   <div class="card">${g}
   <div class="legend"><span><i style="border-color:var(--none)"></i>Sin revisar</span><span><i style="border-color:var(--bien);background:var(--bienb)"></i>Todo bien</span><span><i style="border-color:var(--reg);background:var(--regb)"></i>Regular</span><span><i style="border-color:var(--rep);background:var(--repb)"></i>A reparar</span><span><i style="border-color:var(--cam);background:var(--camb)"></i>Cambiar / reponer</span></div></div>
   <p class="muted">Tocá un piso para ver su estado ${JEFES?'y el historial':', revisarlo y ver el historial'}.</p>`;
+}
+
+/* recuento de los datos de cada piso (los mismos de "Datos del piso"): cuántos hay de cada cosa y cuáles son */
+const MISMO={TSYSTEM:'TDSYSTEM','TD SYSTEM':'TDSYSTEM','MARRÓN':'MARRON'};   /* escrito distinto, es lo mismo */
+function vResumen(){
+  const txt=v=>{const x=String(v||'').trim().toUpperCase().replace(/\s+/g,' ');return MISMO[x]||x};
+  const LL={ok:'OK',no_probada:'Sin probar',falla:'Falla'};
+  const campos=[['📺 Televisor',d=>txt(d.tv)],['🎨 Suelo del baño',d=>txt(d.color_suelo_bano)],['🌡️ Modo aire',d=>d.modo_aire?(AIRE[d.modo_aire]||[d.modo_aire])[0]:''],
+    ['🚿 Barrera de ducha',d=>d.hab?(d.barrera_ducha?'Con barrera':'Sin barrera'):''],['🔑 Llave maestra',d=>LL[d.llave_maestra]||'']];
+  return`<div class="resg">${campos.map(([tit,f])=>{
+    const g={};for(const a of ALL_APTS)(g[f(S.mapa[a]||{})]??=[]).push(a);
+    const filas=Object.entries(g).sort((x,y)=>(x[0]==='')-(y[0]==='')||y[1].length-x[1].length);
+    return`<div class="card"><h3>${tit}</h3>${filas.map(([v,as])=>`<div class="resf"><div class="rest"><b>${as.length}</b><span class="${v?'':'muted'}">${h(v||'Sin dato')}</span></div><div class="chips">${as.map(a=>`<span class="chip" style="cursor:pointer" onclick="openApt('${a}')">${a}</span>`).join('')}</div></div>`).join('')}</div>`}).join('')}</div>
+  <p class="muted">Son ${ALL_APTS.length} pisos. Se calcula solo con los datos de cada piso; tocá un número para abrir su ficha. El televisor, el suelo, la barrera y la llave se cambian en el <b>Mapa</b>.</p>`;
 }
 
 function openApt(hab,keep){
